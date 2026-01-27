@@ -77,6 +77,7 @@ model User {
   sessions   Session[]
   progresses VocabularyProgress[]
   settings   StudySetting?
+  passwordResets PasswordReset[]
 
   @@index([role])
   @@index([status])
