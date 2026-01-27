@@ -39,7 +39,7 @@ export class SessionsService {
 
   async findRecent(): Promise<SessionDto[]> {
     try {
-      return this.prisma.session.findMany({
+      return await this.prisma.session.findMany({
         orderBy: { createdAt: 'desc' },
         take: 10,
       });
