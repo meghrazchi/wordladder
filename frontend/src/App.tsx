@@ -1,0 +1,1023 @@
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
+import CheckCircleIcon from '@mui/icons-material/CheckCircle'
+import CloudOutlinedIcon from '@mui/icons-material/CloudOutlined'
+import HistoryEduIcon from '@mui/icons-material/HistoryEdu'
+import ReplayIcon from '@mui/icons-material/Replay'
+import ScheduleIcon from '@mui/icons-material/Schedule'
+import SwipeLeftIcon from '@mui/icons-material/SwipeLeft'
+import SwipeRightIcon from '@mui/icons-material/SwipeRight'
+import VerifiedIcon from '@mui/icons-material/Verified'
+import WarningAmberIcon from '@mui/icons-material/WarningAmber'
+import {
+  AppBar,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Avatar,
+  Chip,
+  CircularProgress,
+  Container,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  Alert,
+  FormControl,
+  FormHelperText,
+  InputLabel,
+  MenuItem,
+  Select,
+  Stack,
+  Tab,
+  TextField,
+  Toolbar,
+  Tooltip,
+  Typography,
+} from '@mui/material'
+import Tabs from '@mui/material/Tabs'
+import Grid from '@mui/material/GridLegacy'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import { getHealth } from './api/health'
+import {
+  CEFR_LEVELS,
+  getDailyDeck,
+  recordReview,
+  fetchSettings,
+  saveSettings,
+} from './api/vocabulary'
+import { getLanguages } from './api/config'
+import { getStats } from './api/stats'
+import { login, register, verifyEmail, forgotPassword, resetPassword } from './api/auth'
+import type { DailyStudyResponse, ReviewOutcome, StudySettings, VocabularyCard } from './api/vocabulary'
+import { useAppStore } from './state/useAppStore'
+import { LANG_OPTIONS, getDirection, t } from './i18n'
+
+function App() {
+  const queryClient = useQueryClient()
+  const {
+    username,
+    setUsername,
+    firstName,
+    lastName,
+    level,
+    setLevel,
+    dailyWords,
+    setDailyWords,
+    userId,
+    setUserId,
+    setTokens,
+    clearUser,
+    language,
+    setLanguage,
+    setNameParts,
+  } = useAppStore()
+  const [deck, setDeck] = useState<VocabularyCard[]>([])
+  const [swipe, setSwipe] = useState<'left' | 'right' | null>(null)
+  const [stats, setStats] = useState<{ passed: number; retried: number; totalSeen: number }>()
+  const [showRegistrationPrompt, setShowRegistrationPrompt] = useState(false)
+  const [showAuthModal, setShowAuthModal] = useState(false)
+  const [authTab, setAuthTab] = useState<'login' | 'register'>('login')
+  const [authFields, setAuthFields] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    password: '',
+    level: 'A1',
+  })
+  const [authError, setAuthError] = useState<string | null>(null)
+  const [authLoading, setAuthLoading] = useState(false)
+  const [notificationsEnabled, setNotificationsEnabled] = useState(true)
+  const [forgotOpen, setForgotOpen] = useState(false)
+  const [forgotEmail, setForgotEmail] = useState('')
+  const [forgotMessage, setForgotMessage] = useState<string | null>(null)
+  const [forgotError, setForgotError] = useState<string | null>(null)
+  const [forgotLoading, setForgotLoading] = useState(false)
+  const [resetToken, setResetToken] = useState<string | null>(null)
+  const [resetPasswordValue, setResetPasswordValue] = useState('')
+  const [resetMessage, setResetMessage] = useState<string | null>(null)
+  const [resetError, setResetError] = useState<string | null>(null)
+  const [resetLoading, setResetLoading] = useState(false)
+  const [hydrated, setHydrated] = useState<boolean>(
+    (useAppStore as any).persist?.hasHydrated?.() ?? false,
+  )
+  const tt = (key: Parameters<typeof t>[1]) => t(language as any, key)
+  const [verifyMessage, setVerifyMessage] = useState<string | null>(null)
+  const [verifyError, setVerifyError] = useState<string | null>(null)
+
+  useEffect(() => {
+    document.title = tt('appTitle')
+  }, [language, tt])
+
+  useEffect(() => {
+    const unsub = (useAppStore as any).persist?.onFinish?.(() => setHydrated(true))
+    setHydrated((useAppStore as any).persist?.hasHydrated?.() ?? true)
+    return () => unsub?.()
+  }, [])
+
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (url.pathname === '/verify') {
+      const token = url.searchParams.get('token')
+      if (token) {
+        setVerifyMessage(tt('loading'))
+        verifyEmail(token)
+          .then((res) => {
+            setVerifyMessage(res.message ?? 'Email verified.')
+            setVerifyError(null)
+            // redirect to home after brief delay
+            setTimeout(() => {
+              window.history.replaceState({}, '', '/')
+            }, 1200)
+          })
+          .catch((error: unknown) => {
+            setVerifyError(extractError(error))
+            setVerifyMessage(null)
+            // still redirect after showing error briefly
+            setTimeout(() => {
+              window.history.replaceState({}, '', '/')
+            }, 1800)
+          })
+      } else {
+        setVerifyError('Missing token')
+      }
+    }
+    if (url.pathname === '/reset') {
+      const token = url.searchParams.get('token')
+      if (token) {
+        setResetToken(token)
+        setResetError(null)
+        setResetMessage(null)
+      } else {
+        setResetError('Missing token')
+      }
+    } else {
+      setResetToken(null)
+    }
+  }, [tt])
+
+  useEffect(() => {
+    if (!hydrated) return
+    if (!userId && typeof crypto !== 'undefined' && crypto.randomUUID) {
+      setUserId(`g-${crypto.randomUUID()}`)
+    }
+  }, [hydrated, setUserId, userId])
+
+  const extractError = (err: unknown) => {
+    const unpackMessage = (value: unknown): string => {
+      if (typeof value === 'string') return value
+      if (Array.isArray(value)) return value.join(', ')
+      return 'Something went wrong'
+    }
+
+    if (err instanceof Error) {
+      try {
+        const parsed = JSON.parse(err.message)
+        if (parsed?.message) return unpackMessage(parsed.message)
+      } catch {
+        /* ignore */
+      }
+      return err.message
+    }
+    if (typeof err === 'string') {
+      try {
+        const parsed = JSON.parse(err)
+        if (parsed?.message) return unpackMessage(parsed.message)
+      } catch {
+        /* ignore */
+      }
+      return err
+    }
+    if (Array.isArray(err)) return err.join(', ')
+    if (err && typeof err === 'object') {
+      const maybeMsg = (err as { message?: unknown }).message
+      if (typeof maybeMsg === 'string') return maybeMsg
+      if (Array.isArray(maybeMsg)) return maybeMsg.join(', ')
+      try {
+        return JSON.stringify(err)
+      } catch {
+        return 'Something went wrong'
+      }
+    }
+    return 'Something went wrong'
+  }
+
+  const { data: health, isLoading: healthLoading, isError: healthError } = useQuery({
+    queryKey: ['health'],
+    queryFn: getHealth,
+    refetchInterval: 30_000,
+  })
+
+  const { data: languageConfig } = useQuery({
+    queryKey: ['languages'],
+    queryFn: getLanguages,
+    staleTime: 5 * 60_000,
+  })
+
+  const [availableLanguages, setAvailableLanguages] = useState(LANG_OPTIONS)
+
+  useEffect(() => {
+    if (!languageConfig) return
+    const active = languageConfig.filter((lang) => lang.active) as typeof LANG_OPTIONS
+    if (active.length) {
+      setAvailableLanguages(active)
+      if (!active.find((l) => l.code === language)) {
+        setLanguage(active[0].code)
+      }
+    }
+  }, [languageConfig, language, setLanguage])
+
+  useEffect(() => {
+    document.documentElement.dir = getDirection(language)
+  }, [language])
+
+  const { data: settingsData, isFetching: settingsLoading } = useQuery<StudySettings>({
+    queryKey: ['settings', userId],
+    enabled: hydrated && !!userId && !userId.startsWith('g-'),
+    queryFn: () => fetchSettings(userId),
+    staleTime: 5 * 60_000,
+  })
+
+  useEffect(() => {
+    if (!settingsData) return
+    setLevel(settingsData.preferredLevel)
+    setDailyWords(settingsData.dailyNewWords)
+    setNotificationsEnabled(settingsData.notificationsEnabled)
+  }, [settingsData, setDailyWords, setLevel, setNotificationsEnabled])
+
+  const saveSettingsMutation = useMutation({
+    mutationFn: () =>
+      saveSettings({
+        userId,
+        preferredLevel: level,
+        dailyNewWords: dailyWords,
+        dailyReviewLimit: Math.max(dailyWords, 20),
+        notificationsEnabled,
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['settings', userId] })
+      queryClient.invalidateQueries({ queryKey: ['daily', level, userId] })
+    },
+    onError: (error: unknown) => {
+      window.alert(extractError(error))
+    },
+  })
+
+  const { data: studyData, isLoading: studyLoading } = useQuery<DailyStudyResponse>({
+    queryKey: ['daily', level, userId],
+    queryFn: () => getDailyDeck({ level, userId, limit: dailyWords }),
+    enabled: hydrated,
+    staleTime: 60_000,
+  })
+
+  useEffect(() => {
+    if (!userId) return
+    if (userId.startsWith('g-')) {
+      setStats(undefined)
+      return
+    }
+    void getStats(userId)
+      .then(setStats)
+      .catch(() => setStats(undefined))
+  }, [userId])
+
+  useEffect(() => {
+    if (!studyData) return
+    const priority = [...(studyData.due ?? []), ...(studyData.cards ?? [])]
+    const seen = new Set<string>()
+    const unique = priority.filter((card) => {
+      if (seen.has(card.id)) return false
+      seen.add(card.id)
+      return true
+    })
+    setDeck(unique)
+  }, [studyData])
+
+  useEffect(() => {
+    if (!studyData?.isGuest) {
+      setShowRegistrationPrompt(false)
+      return
+    }
+    const reachedLimit =
+      (typeof studyData.dailyLimit === 'number' &&
+        typeof studyData.returnedCount === 'number' &&
+        studyData.returnedCount >= studyData.dailyLimit) ||
+      Boolean(studyData.registrationRequired)
+
+    setShowRegistrationPrompt(reachedLimit)
+  }, [studyData])
+
+  const reviewMutation = useMutation({
+    mutationFn: (payload: { vocabularyId: string; outcome: ReviewOutcome }) =>
+      recordReview({ ...payload, userId }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['daily', level, userId] }),
+    onError: (error: unknown) => {
+      console.error('Review update failed', error)
+      window.alert('Could not save your review. Please retry.')
+    },
+  })
+
+  const statusChip = useMemo(() => {
+    if (healthLoading) return <Chip color="secondary" label={tt('statusChecking')} />
+    if (healthError || !health) {
+      return <Chip color="warning" label={tt('statusDown')} icon={<WarningAmberIcon />} />
+    }
+    return <Chip color="success" label={tt('statusUp')} icon={<VerifiedIcon />} />
+  }, [health, healthError, healthLoading])
+
+  const displayName =
+    [firstName, lastName].filter(Boolean).join(' ').trim() || username || tt('userChip')
+
+  const currentCard = deck[0]
+  const handleLogout = () => {
+    clearUser()
+    setStats(undefined)
+    setDeck([])
+    queryClient.removeQueries({ queryKey: ['settings'] })
+    queryClient.removeQueries({ queryKey: ['stats'] })
+    queryClient.removeQueries({ queryKey: ['daily'] })
+  }
+  const handleOutcome = (outcome: ReviewOutcome) => {
+    if (!currentCard) return
+    setSwipe(outcome === 'PASS' ? 'right' : 'left')
+    reviewMutation.mutate({ vocabularyId: currentCard.id, outcome })
+
+    setDeck((prev) => {
+      const [, ...rest] = prev
+      if (outcome === 'RETRY') {
+        return [...rest, { ...currentCard, status: 'DUE' }]
+      }
+      return rest
+    })
+
+    setTimeout(() => setSwipe(null), 250)
+  }
+
+  const heroStats = [
+    { label: tt('cardsQueued'), value: deck.length ?? 0 },
+    { label: tt('dueReviews'), value: studyData?.schedule?.due ?? 0 },
+    { label: tt('levelLabel'), value: level },
+    ...(stats
+      ? [
+          { label: tt('passed'), value: stats.passed },
+          { label: tt('retried'), value: stats.retried },
+        ]
+      : []),
+  ]
+
+  const renderCard = () => {
+    if (studyLoading) {
+      return (
+        <Stack alignItems="center" justifyContent="center" minHeight={280} spacing={2}>
+          <CircularProgress color="secondary" />
+          <Typography variant="body2" color="text.secondary">
+            {tt('preparingDeck')}
+          </Typography>
+        </Stack>
+      )
+    }
+
+    if (!currentCard) {
+      return (
+        <Stack alignItems="center" justifyContent="center" minHeight={280} spacing={2}>
+          <CheckCircleIcon color="success" fontSize="large" />
+          <Typography variant="h6">{tt('noCardsTitle')}</Typography>
+          <Typography variant="body2" color="text.secondary" align="center">
+            {tt('noCardsBody')}
+          </Typography>
+        </Stack>
+      )
+    }
+
+    return (
+      <Stack spacing={3}>
+        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+          <Chip size="small" color="primary" label={`#${currentCard.rank}`} />
+          <Chip size="small" variant="outlined" label={currentCard.pos} />
+          <Chip size="small" variant="outlined" label={currentCard.level} />
+          {currentCard.progress?.visits ? (
+            <Chip size="small" color="secondary" label={`${currentCard.progress.visits} ${tt('visits')}`} />
+          ) : (
+            <Chip size="small" color="secondary" label={tt('newCard')} />
+          )}
+        </Stack>
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: '1fr auto',
+            alignItems: 'center',
+            gap: 1,
+          }}
+        >
+          <Typography variant="h3" className="font-bold tracking-tight">
+            {currentCard.word}
+          </Typography>
+          <Typography variant="body1" color="text.secondary" className="text-right">
+            {currentCard.pronunciation ?? '—'}
+          </Typography>
+        </Box>
+        <Typography variant="body1" color="text.secondary">
+          {tt('lemma')}: <strong>{currentCard.lemma}</strong>
+        </Typography>
+        {currentCard.grammar && (
+          <Typography variant="body2" color="text.secondary">
+            {currentCard.grammar}
+          </Typography>
+        )}
+        <Card variant="outlined" sx={{ borderStyle: 'dashed' }}>
+          <CardContent>
+            <Stack direction="row" spacing={1} alignItems="center">
+              <HistoryEduIcon color="secondary" />
+              <Typography variant="subtitle2">{tt('example')}</Typography>
+            </Stack>
+            <Typography variant="body1" className="mt-2 font-semibold text-white">
+              {currentCard.exampleDe ?? tt('noExample')}
+            </Typography>
+          </CardContent>
+        </Card>
+
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="stretch">
+          <Button
+            fullWidth
+            variant="outlined"
+            color="secondary"
+            startIcon={<SwipeLeftIcon />}
+            onClick={() => handleOutcome('RETRY')}
+            disabled={reviewMutation.isPending}
+            sx={{ borderStyle: 'dashed' }}
+          >
+            {tt('retryLater')}
+          </Button>
+          <Button
+            fullWidth
+            variant="outlined"
+            color="success"
+            onClick={() => handleOutcome('SKIP')}
+            disabled={reviewMutation.isPending}
+          >
+            {tt('easyPass')}
+          </Button>
+          <Button
+            fullWidth
+            variant="contained"
+            color="primary"
+            endIcon={<SwipeRightIcon />}
+            onClick={() => handleOutcome('PASS')}
+            disabled={reviewMutation.isPending}
+          >
+            {tt('passSchedule')}
+          </Button>
+        </Stack>
+      </Stack>
+    )
+  }
+
+  return (
+    <Box className="relative min-h-screen text-slate-100">
+      <Box className="absolute inset-0 -z-10 opacity-80">
+        <Box className="absolute inset-0 bg-gradient-to-b from-transparent via-[#0a1628cc] to-[#050b14]" />
+      </Box>
+
+      <AppBar position="sticky" elevation={0}>
+        <Toolbar className="mx-auto w-full max-w-6xl">
+          <Avatar src="/word_ladder_logo.svg" alt="Wort Ladder" sx={{ width: 28, height: 28, mr: 1 }} />
+          <Typography variant="h6" className="font-bold tracking-tight" sx={{ flexGrow: 1 }}>
+            {tt('appTitle')}
+          </Typography>
+          {studyData?.isGuest ? (
+            <Stack direction="row" spacing={1} alignItems="center">
+              <Chip size="small" label={userId ? `${tt('guestChip')} (${userId})` : tt('guestChip')} />
+              <Button color="inherit" onClick={() => setShowAuthModal(true)}>
+                {tt('loginRegister')}
+              </Button>
+            </Stack>
+          ) : (
+            <Stack direction="row" spacing={1} alignItems="center">
+              <Chip size="small" label={displayName} />
+              <Button
+                color="inherit"
+                onClick={handleLogout}
+              >
+                {tt('logout')}
+              </Button>
+            </Stack>
+          )}
+          <FormControl size="small" sx={{ minWidth: 130, mx: 2 }}>
+            <InputLabel id="lang-select-label">{tt('language')}</InputLabel>
+            <Select
+              labelId="lang-select-label"
+              label={tt('language')}
+              value={language}
+              onChange={(event) => setLanguage(event.target.value as any)}
+            >
+              {availableLanguages.map((lang) => (
+                <MenuItem key={lang.code} value={lang.code}>
+                  {lang.label}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          {statusChip}
+        </Toolbar>
+      </AppBar>
+
+      <Container maxWidth="lg" className="py-10">
+        {(verifyMessage || verifyError) && (
+          <Box mb={2}>
+            <Alert
+              severity={verifyError ? 'error' : 'success'}
+              onClose={() => {
+                setVerifyMessage(null)
+                setVerifyError(null)
+              }}
+              closeText={tt('close')}
+            >
+              {verifyError ?? verifyMessage}
+            </Alert>
+          </Box>
+        )}
+        <Grid container spacing={3} alignItems="stretch">
+          <Grid item xs={12} md={7}>
+            <Card
+              sx={{
+                transform:
+                  swipe === 'left'
+                    ? 'rotate(-2deg) translateX(-14px)'
+                    : swipe === 'right'
+                      ? 'rotate(2deg) translateX(14px)'
+                      : 'none',
+                transition: 'transform 220ms ease, box-shadow 220ms ease',
+              }}
+            >
+              <CardContent className="space-y-3">
+                <Stack direction="row" alignItems="center" justifyContent="space-between">
+                  <Typography variant="subtitle2" color="text.secondary">
+                    {deck.length} {tt('cardsQueuedLabel')}
+                  </Typography>
+                  <Tooltip title={tt('offlineReady')}>
+                    <Chip
+                      icon={<CloudOutlinedIcon />}
+                      label={tt('offlineReady')}
+                      color="secondary"
+                      variant="outlined"
+                    />
+                  </Tooltip>
+                </Stack>
+                {studyData?.registrationRequired && (
+                  <Card variant="outlined" sx={{ borderColor: '#f97316' }}>
+                    <CardContent>
+                      <Typography variant="subtitle2" color="warning.main">
+                        {tt('guestLimitTitle')}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {studyData.registrationReason ?? tt('guestLimitBody')}
+                      </Typography>
+                      <Stack direction="row" spacing={1} mt={2}>
+                        <Button
+                          size="small"
+                          variant="contained"
+                          onClick={() => {
+                            setShowAuthModal(true)
+                            setShowRegistrationPrompt(false)
+                          }}
+                        >
+                          {tt('loginRegister')}
+                        </Button>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          onClick={() => setShowRegistrationPrompt(false)}
+                        >
+                          {tt('close')}
+                        </Button>
+                      </Stack>
+                    </CardContent>
+                  </Card>
+                )}
+                {renderCard()}
+              </CardContent>
+            </Card>
+
+            <Box className="mt-4 grid gap-3 md:grid-cols-3">
+              {heroStats.map((stat) => (
+                <Card key={stat.label}>
+                  <CardContent>
+                    <Typography variant="subtitle2" color="text.secondary">
+                      {stat.label}
+                    </Typography>
+                    <Typography variant="h5" className="font-bold">
+                      {stat.value}
+                    </Typography>
+                  </CardContent>
+                </Card>
+              ))}
+            </Box>
+          </Grid>
+
+          <Grid item xs={12} md={5}>
+            <Stack gap={2}>
+              {studyData?.isGuest ? (
+                <>
+                  <Card>
+                    <CardContent className="space-y-3">
+                      <Stack direction="row" spacing={1} alignItems="center">
+                        <ScheduleIcon color="secondary" />
+                        <Typography variant="h6">{tt('studySettings')}</Typography>
+                      </Stack>
+                      <Typography variant="body2" color="text.secondary">
+                        {tt('signInToPersonalize')}
+                      </Typography>
+                      <Button variant="contained" color="primary" onClick={() => setShowAuthModal(true)}>
+                        {tt('registerLogin')}
+                      </Button>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="space-y-2">
+                      <Typography variant="h6">{tt('quickAccess')}</Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {tt('quickAccessBody')}
+                      </Typography>
+                      <Button size="small" onClick={() => setShowAuthModal(true)}>
+                        {tt('createAccount')}
+                      </Button>
+                    </CardContent>
+                  </Card>
+                </>
+              ) : (
+                <Card>
+                  <CardContent className="space-y-3">
+                    <Stack direction="row" spacing={1} alignItems="center">
+                      <ScheduleIcon color="secondary" />
+                      <Typography variant="h6">{tt('studySettings')}</Typography>
+                    </Stack>
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                      <FormControl fullWidth>
+                        <InputLabel id="level-select-label">{tt('level')}</InputLabel>
+                        <Select
+                          labelId="level-select-label"
+                          value={level}
+                          label={tt('level')}
+                          onChange={(event) => setLevel(event.target.value as typeof level)}
+                        >
+                          {CEFR_LEVELS.map((lvl) => (
+                            <MenuItem key={lvl} value={lvl}>
+                              {lvl}
+                            </MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                      <TextField
+                        fullWidth
+                        type="number"
+                        label={tt('wordsPerDay')}
+                        value={dailyWords}
+                        onChange={(event) => setDailyWords(Number(event.target.value || dailyWords))}
+                        inputProps={{ min: 1, max: 50 }}
+                      />
+                    </Stack>
+                    <Stack direction="row" spacing={1} alignItems="center">
+                      <Button
+                        variant="contained"
+                        onClick={() => saveSettingsMutation.mutate()}
+                        disabled={saveSettingsMutation.isPending || settingsLoading}
+                      >
+                        {saveSettingsMutation.isPending ? tt('saving') : tt('saveSettings')}
+                      </Button>
+                      {(saveSettingsMutation.isSuccess || settingsLoading) && (
+                        <Typography variant="caption" color="text.secondary">
+                          {settingsLoading ? tt('loadingSettings') : tt('saved')}
+                        </Typography>
+                      )}
+                    </Stack>
+                    <TextField
+                      fullWidth
+                      label={tt('displayName')}
+                      value={username}
+                      onChange={(event) => setUsername(event.target.value)}
+                      helperText={tt('displayNameHelper')}
+                    />
+                    <Divider light />
+                    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                      <Chip label={tt('featureSpaced')} variant="outlined" />
+                      <Chip label={tt('featureSwipe')} variant="outlined" />
+                      <Chip label={tt('featureSync')} color="secondary" variant="outlined" />
+                    </Stack>
+                  </CardContent>
+                </Card>
+              )}
+
+              <Card>
+                <CardContent className="space-y-2">
+                  <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+                    <Typography variant="h6">{tt('reviewQueue')}</Typography>
+                    <ArrowForwardIcon color="primary" />
+                  </Stack>
+                  {studyData?.due?.length ? (
+                    <Stack spacing={1}>
+                      {studyData.due.slice(0, 4).map((card) => (
+                        <Stack
+                          key={card.id}
+                          direction="row"
+                          alignItems="center"
+                          spacing={1}
+                          justifyContent="space-between"
+                        >
+                          <Typography variant="body2">{card.word}</Typography>
+                          <Chip size="small" label={card.pos} variant="outlined" />
+                        </Stack>
+                      ))}
+                      {studyData.due.length > 4 && (
+                        <Typography variant="caption" color="text.secondary">
+                          +{studyData.due.length - 4} {tt('moreDue')}
+                        </Typography>
+                      )}
+                    </Stack>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">
+                      {tt('noDueCards')}
+                    </Typography>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardContent className="space-y-2">
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <ReplayIcon color="info" />
+                    <Typography variant="h6">{tt('howItWorks')}</Typography>
+                  </Stack>
+                  <Typography variant="body2" color="text.secondary">
+                    {tt('howItWorksBody1')} {tt('howItWorksBody2')}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {tt('offlineReady')}
+                  </Typography>
+                  {health && (
+                    <Typography variant="caption" color="text.secondary">
+                      {tt('apiHeartbeat')} {Math.round(health.uptime)}s · {health.status}
+                    </Typography>
+                  )}
+                </CardContent>
+              </Card>
+            </Stack>
+          </Grid>
+        </Grid>
+      </Container>
+
+      <Dialog
+        open={showRegistrationPrompt}
+        onClose={() => setShowRegistrationPrompt(false)}
+        aria-labelledby="registration-required-title"
+      >
+        <DialogTitle>{tt('moreWords')}</DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="body1" gutterBottom>
+            {studyData?.registrationReason ?? tt('moreWordsBody')}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {tt('signInToPersonalize')}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setShowRegistrationPrompt(false)}>{tt('maybeLater')}</Button>
+          <Button
+            variant="contained"
+            color="primary"
+            onClick={() => {
+              setShowRegistrationPrompt(false)
+              setAuthTab('login')
+              setShowAuthModal(true)
+            }}
+          >
+            {tt('registerLogin')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={showAuthModal} onClose={() => setShowAuthModal(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>{tt('welcome')}</DialogTitle>
+        <Tabs
+          value={authTab}
+          onChange={(_, value) => setAuthTab(value)}
+          aria-label="auth tabs"
+          variant="fullWidth"
+        >
+          <Tab label={tt('tabLogin')} value="login" />
+          <Tab label={tt('tabRegister')} value="register" />
+        </Tabs>
+        <DialogContent dividers>
+          {authTab === 'register' && (
+            <Stack spacing={2}>
+              <TextField
+                label={tt('firstName')}
+                value={authFields.firstName}
+                onChange={(e) => setAuthFields((s) => ({ ...s, firstName: e.target.value }))}
+                required
+              />
+              <TextField
+                label={tt('lastName')}
+                value={authFields.lastName}
+                onChange={(e) => setAuthFields((s) => ({ ...s, lastName: e.target.value }))}
+                required
+              />
+              <FormControl fullWidth>
+                <InputLabel id="register-level-label">{tt('level')}</InputLabel>
+                <Select
+                  labelId="register-level-label"
+                  label={tt('level')}
+                  value={authFields.level}
+                  onChange={(e) => setAuthFields((s) => ({ ...s, level: e.target.value }))}
+                >
+                  {CEFR_LEVELS.map((lvl) => (
+                    <MenuItem key={lvl} value={lvl}>
+                      {lvl}
+                    </MenuItem>
+                  ))}
+                </Select>
+                <FormHelperText>{tt('optionalStartLevel')}</FormHelperText>
+              </FormControl>
+            </Stack>
+          )}
+            <Stack spacing={2} sx={{ mt: 2 }}>
+              <TextField
+                label={tt('email')}
+                type="email"
+                value={authFields.email}
+                onChange={(e) => setAuthFields((s) => ({ ...s, email: e.target.value }))}
+                required
+              />
+              <TextField
+                label={tt('password')}
+                type="password"
+                value={authFields.password}
+                onChange={(e) => setAuthFields((s) => ({ ...s, password: e.target.value }))}
+                required
+                helperText={
+                  authTab === 'login' ? tt('passwordHelperLogin') : tt('passwordHelperRegister')
+                }
+              />
+              {authTab === 'login' && (
+                <Button
+                  size="small"
+                  variant="text"
+                  onClick={() => {
+                    setForgotOpen(true)
+                    setForgotEmail(authFields.email)
+                  }}
+                  sx={{ alignSelf: 'flex-start' }}
+                >
+                  {tt('forgotPassword')}
+                </Button>
+              )}
+              <Typography variant="caption" color="text.secondary">
+                {tt('installingPwa')}
+              </Typography>
+              {authError && (
+                <Typography variant="body2" color="error">
+                  {authError}
+                </Typography>
+              )}
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setShowAuthModal(false)}>{tt('cancel')}</Button>
+            <Button
+              variant="contained"
+              disabled={authLoading}
+              onClick={async () => {
+                try {
+                  setAuthError(null)
+                  setAuthLoading(true)
+                  if (authTab === 'login') {
+                    const tokens = await login({ email: authFields.email, password: authFields.password })
+                    const decoded = JSON.parse(atob(tokens.accessToken.split('.')[1]))
+                    setUserId(decoded.sub)
+                    const fullName = [decoded.firstName, decoded.lastName].filter(Boolean).join(' ').trim()
+                    setNameParts(decoded.firstName, decoded.lastName)
+                    setUsername(fullName || decoded.email?.split('@')[0] || decoded.email || 'User')
+                    setTokens(tokens.accessToken, tokens.refreshToken)
+                    setShowAuthModal(false)
+                    setShowRegistrationPrompt(false)
+                  } else {
+                    await register({
+                      firstName: authFields.firstName,
+                      lastName: authFields.lastName,
+                      email: authFields.email,
+                      password: authFields.password,
+                      level: authFields.level as typeof level,
+                    })
+                    setAuthError('Registration successful. Check your email to verify.')
+                    setAuthTab('login')
+                  }
+                } catch (error) {
+                  console.error(error)
+                  setAuthError(extractError(error))
+                } finally {
+                  setAuthLoading(false)
+                }
+              }}
+            >
+              {authTab === 'login' ? tt('submitLogin') : tt('submitRegister')}
+            </Button>
+          </DialogActions>
+      </Dialog>
+
+      <Dialog open={forgotOpen} onClose={() => setForgotOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>{tt('resetPassword')}</DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="body2" color="text.secondary" gutterBottom>
+            {tt('resetInfo')}
+          </Typography>
+          <TextField
+            fullWidth
+            type="email"
+            label={tt('email')}
+            value={forgotEmail}
+            onChange={(e) => setForgotEmail(e.target.value)}
+            sx={{ mt: 1 }}
+          />
+          {(forgotMessage || forgotError) && (
+            <Typography variant="body2" color={forgotError ? 'error' : 'success.main'} sx={{ mt: 1 }}>
+              {forgotError ?? forgotMessage}
+            </Typography>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setForgotOpen(false)}>{tt('cancel')}</Button>
+          <Button
+            variant="contained"
+            disabled={forgotLoading}
+            onClick={async () => {
+              setForgotLoading(true)
+              setForgotError(null)
+              setForgotMessage(null)
+              try {
+                const res = await forgotPassword(forgotEmail)
+                setForgotMessage(res.message ?? tt('resetEmailSent'))
+              } catch (error) {
+                setForgotError(extractError(error))
+              } finally {
+                setForgotLoading(false)
+              }
+            }}
+          >
+            {forgotLoading ? tt('loading') : tt('confirm')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={!!resetToken} onClose={() => setResetToken(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>{tt('resetPassword')}</DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="body2" color="text.secondary" gutterBottom>
+            {tt('newPassword')}
+          </Typography>
+          <TextField
+            fullWidth
+            type="password"
+            label={tt('newPassword')}
+            value={resetPasswordValue}
+            onChange={(e) => setResetPasswordValue(e.target.value)}
+          />
+          {(resetMessage || resetError) && (
+            <Typography variant="body2" color={resetError ? 'error' : 'success.main'} sx={{ mt: 1 }}>
+              {resetError ?? resetMessage}
+            </Typography>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setResetToken(null)}>{tt('cancel')}</Button>
+          <Button
+            variant="contained"
+            disabled={resetLoading || !resetPasswordValue}
+            onClick={async () => {
+              if (!resetToken) return
+              setResetLoading(true)
+              setResetError(null)
+              setResetMessage(null)
+              try {
+                const res = await resetPassword(resetToken, resetPasswordValue)
+                setResetMessage(res.message ?? 'Password updated.')
+                setTimeout(() => {
+                  setResetToken(null)
+                  setResetPasswordValue('')
+                }, 1200)
+              } catch (error) {
+                setResetError(extractError(error))
+              } finally {
+                setResetLoading(false)
+              }
+            }}
+          >
+            {resetLoading ? tt('loading') : tt('confirm')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </Box>
+  )
+}
+
+export default App

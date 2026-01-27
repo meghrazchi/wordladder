@@ -1,0 +1,270 @@
+import { Injectable, UnauthorizedException, BadRequestException, InternalServerErrorException } from '@nestjs/common';
+import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../../prisma/prisma.service';
+import { RegisterDto } from './dto/register.dto';
+import { LoginDto } from './dto/login.dto';
+import { VerifyEmailDto, RefreshTokenDto } from './dto/verify.dto';
+import { ForgotPasswordDto, ResetPasswordDto } from './dto/forgot.dto';
+import { randomBytes, scryptSync, timingSafeEqual } from 'crypto';
+import { UserStatus } from '@prisma/client';
+import { MailerService } from '../../common/mail/mailer.service';
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jwtService: JwtService,
+    private readonly configService: ConfigService,
+    private readonly mailer: MailerService,
+  ) {}
+
+  private hashPassword(plain: string): string {
+    const salt = randomBytes(16).toString('hex');
+    const hash = scryptSync(plain, salt, 64).toString('hex');
+    return `${salt}:${hash}`;
+  }
+
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
+    if (user) {
+      const token = randomBytes(24).toString('hex');
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+      await (this.prisma as any).passwordReset.create({
+        data: {
+          userId: user.id,
+          token,
+          expiresAt,
+        },
+      });
+      const appOrigin = this.configService.get<string>('APP_ORIGIN') ?? 'http://localhost:5173';
+      const resetLink = `${appOrigin}/reset?token=${token}`;
+      await this.mailer.sendMail(
+        user.email,
+        'Reset your Wort Ladder password',
+        `<p>Hi ${user.firstName ?? 'there'},</p><p>Click the link below to reset your password. This link expires in 1 hour.</p><p><a href="${resetLink}">${resetLink}</a></p><p>If you did not request this, you can ignore this email.</p>`,
+      );
+    }
+    return { message: 'If the email exists, a reset link was sent.' };
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    const record = await (this.prisma as any).passwordReset.findUnique({ where: { token: dto.token } });
+    if (!record) throw new BadRequestException('Invalid token');
+    if (record.usedAt) throw new BadRequestException('Token already used');
+    if (record.expiresAt < new Date()) throw new BadRequestException('Token expired');
+
+    const hash = this.hashPassword(dto.password);
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: record.userId }, data: { passwordHash: hash } }),
+      (this.prisma as any).passwordReset.update({
+        where: { token: dto.token },
+        data: { usedAt: new Date() },
+      }),
+    ]);
+
+    return { message: 'Password updated. You can now log in.' };
+  }
+
+  private verifyPassword(plain: string, stored: string): boolean {
+    const [salt, hash] = stored.split(':');
+    if (!salt || !hash) return false;
+    const hashedBuffer = Buffer.from(hash, 'hex');
+    const verifyBuffer = scryptSync(plain, salt, 64);
+    return timingSafeEqual(hashedBuffer, verifyBuffer);
+  }
+
+  async register(registerDto: RegisterDto) {
+    const existing = await this.prisma.user.findUnique({ where: { email: registerDto.email } });
+    if (existing) {
+      throw new BadRequestException('Email already registered');
+    }
+
+    const passwordHash = this.hashPassword(registerDto.password);
+    try {
+      const user = await this.prisma.user.create({
+        data: {
+          email: registerDto.email,
+          firstName: registerDto.firstName,
+          lastName: registerDto.lastName,
+          name: `${registerDto.firstName} ${registerDto.lastName}`.trim(),
+          passwordHash,
+          status: UserStatus.PENDING_VERIFICATION,
+          role: registerDto.role ?? 'USER',
+          settings: registerDto.level
+            ? {
+                create: {
+                  preferredLevel: registerDto.level,
+                },
+              }
+            : undefined,
+        },
+      });
+
+      const token = randomBytes(24).toString('hex');
+      await this.prisma.emailVerification.create({
+        data: {
+          userId: user.id,
+          token,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        },
+      });
+
+      const appOrigin = this.configService.get<string>('APP_ORIGIN') ?? 'http://localhost:5173';
+      const verifyLink = `${appOrigin}/verify?token=${token}`;
+      await this.mailer.sendMail(
+        user.email,
+        'Verify your Wort Ladder account',
+        `<p>Hi ${user.firstName ?? 'there'},</p><p>Please verify your email by clicking the link below:</p><p><a href="${verifyLink}">${verifyLink}</a></p><p>If you did not request this, please ignore.</p>`,
+      );
+
+      return { message: 'Registered. Check your email to verify.' };
+    } catch (error: any) {
+      if (error?.code === 'P2002') {
+        throw new BadRequestException('Email already registered');
+      }
+      throw new InternalServerErrorException(error?.message ?? 'Could not complete registration');
+    }
+  }
+
+  async verify(dto: VerifyEmailDto) {
+    const record = await this.prisma.emailVerification.findUnique({
+      where: { token: dto.token },
+    });
+    if (!record) throw new BadRequestException('Invalid token');
+    if (record.usedAt) throw new BadRequestException('Token already used');
+    if (record.expiresAt < new Date()) throw new BadRequestException('Token expired');
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: record.userId },
+        data: { status: UserStatus.ACTIVE, registeredAt: new Date() },
+      }),
+      this.prisma.emailVerification.update({
+        where: { token: dto.token },
+        data: { usedAt: new Date() },
+      }),
+    ]);
+
+    return { message: 'Email verified. You can now log in.' };
+  }
+
+  async login(dto: LoginDto) {
+    const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
+    if (!user || !user.passwordHash) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+    if (!this.verifyPassword(dto.password, user.passwordHash)) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+    if (user.status === UserStatus.DISABLED) {
+      throw new UnauthorizedException('Account disabled');
+    }
+    if (user.status === UserStatus.PENDING_VERIFICATION) {
+      throw new UnauthorizedException('Please verify your email first');
+    }
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
+    });
+
+    const payload = {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      name: user.name,
+    };
+    const accessToken = await this.signAccessToken(payload);
+
+    const refreshToken = await this.createRefreshToken(user.id);
+
+    return { accessToken, refreshToken };
+  }
+
+  async refresh(dto: RefreshTokenDto) {
+    const incoming = dto.refreshToken;
+    if (!incoming) throw new UnauthorizedException('Missing refresh token');
+
+    const tokens = await this.prisma.refreshToken.findMany({
+      where: {
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      include: { user: true },
+    });
+
+    const match = tokens.find((token) => this.verifyPassword(incoming, token.tokenHash));
+    if (!match) throw new UnauthorizedException('Invalid refresh token');
+    const user = match.user;
+    if (user.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException('Account not active');
+    }
+
+    await this.prisma.refreshToken.update({
+      where: { id: match.id },
+      data: { revokedAt: new Date() },
+    });
+
+    const payload = {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      name: user.name,
+    };
+    const accessToken = await this.signAccessToken(payload);
+    const refreshToken = await this.createRefreshToken(user.id);
+
+    return { accessToken, refreshToken };
+  }
+
+  private async createRefreshToken(userId: string) {
+    const token = randomBytes(32).toString('hex');
+    const tokenHash = this.hashPassword(token);
+    const expiresIn =
+      this.configService.get<string>('JWT_REFRESH_EXPIRES_IN') ??
+      this.configService.get<string>('JWT_EXPIRES_IN_REFRESH') ??
+      '7d';
+    const expiresAt = new Date(Date.now() + this.parseDuration(expiresIn));
+    await this.prisma.refreshToken.create({
+      data: {
+        userId,
+        tokenHash,
+        expiresAt,
+      },
+    });
+    return token;
+  }
+
+  private parseDuration(value: string): number {
+    if (value.endsWith('d')) {
+      return Number(value.replace('d', '')) * 24 * 60 * 60 * 1000;
+    }
+    if (value.endsWith('h')) {
+      return Number(value.replace('h', '')) * 60 * 60 * 1000;
+    }
+    if (value.endsWith('m')) {
+      return Number(value.replace('m', '')) * 60 * 1000;
+    }
+    return Number(value) * 1000;
+  }
+
+  private async signAccessToken(payload: {
+    sub: string;
+    email: string;
+    role: string;
+    firstName?: string | null;
+    lastName?: string | null;
+    name?: string | null;
+  }) {
+    const options: JwtSignOptions = {
+      secret: this.configService.get<string>('JWT_SECRET') ?? 'dev-secret',
+      expiresIn: (this.configService.get<string>('JWT_EXPIRES_IN') as JwtSignOptions['expiresIn']) ?? '1h',
+    };
+    return this.jwtService.signAsync(payload, options);
+  }
+}

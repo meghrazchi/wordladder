@@ -1,0 +1,29 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { CEFRLevel } from '@prisma/client';
+import {
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsPositive,
+  Matches,
+} from 'class-validator';
+
+export class GetDailyQueryDto {
+  @ApiPropertyOptional({ enum: CEFRLevel, default: CEFRLevel.A1 })
+  @IsOptional()
+  @IsEnum(CEFRLevel)
+  level?: CEFRLevel;
+
+  @ApiPropertyOptional({ description: 'Limit number of returned cards', default: 24 })
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  limit?: number;
+
+  @ApiPropertyOptional({ description: 'User identifier to pull progress and settings' })
+  @IsOptional()
+  @Matches(/^g-[0-9a-fA-F-]{36}$|^[0-9a-fA-F-]{36}$/, {
+    message: 'userId must be a UUID or guest id starting with g-',
+  })
+  userId?: string;
+}

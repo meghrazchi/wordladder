@@ -1,0 +1,102 @@
+import { apiFetch } from './client'
+
+export type StudyStatus = 'NOT_STARTED' | 'DUE' | 'IN_REVIEW' | 'MASTERED' | 'PAUSED'
+export type ReviewOutcome = 'PASS' | 'RETRY' | 'SKIP'
+export type CEFRLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2'
+export type PosTag =
+  | 'NOUN'
+  | 'VERB'
+  | 'ADJ'
+  | 'ADV'
+  | 'PRON'
+  | 'DET'
+  | 'ADP'
+  | 'CONJ'
+  | 'INTJ'
+  | 'NUM'
+  | 'AUX'
+  | 'PART'
+  | 'PROPN'
+  | 'OTHER'
+
+export type VocabularyProgress = {
+  status: StudyStatus
+  lastSeenAt?: string
+  nextReviewAt?: string
+  reviewOutcome?: ReviewOutcome
+  visits: number
+}
+
+export type VocabularyCard = {
+  id: string
+  rank: number
+  word: string
+  lemma: string
+  pos: PosTag
+  pronunciation?: string | null
+  grammar?: string | null
+  exampleDe?: string | null
+  level: CEFRLevel
+  notes?: string | null
+  progress?: VocabularyProgress
+}
+
+export type StudySchedule = {
+  month: number
+  day: number
+  level: CEFRLevel
+  total: number
+  due: number
+}
+
+export type StudySettings = {
+  preferredLevel: CEFRLevel
+  dailyNewWords: number
+  dailyReviewLimit: number
+  notificationsEnabled: boolean
+  userId?: string
+}
+
+export type DailyStudyResponse = {
+  cards: VocabularyCard[]
+  due: VocabularyCard[]
+  schedule: StudySchedule
+  settings?: StudySettings
+  isGuest?: boolean
+  registrationRequired?: boolean
+  registrationReason?: string
+  dailyLimit?: number
+  returnedCount?: number
+}
+
+export const CEFR_LEVELS: CEFRLevel[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
+
+type DailyParams = Partial<{
+  level: CEFRLevel
+  limit: number
+  userId: string
+}>
+
+export function getDailyDeck(params: DailyParams) {
+  const search = new URLSearchParams()
+  if (params.level) search.set('level', params.level)
+  if (params.limit) search.set('limit', String(params.limit))
+  if (params.userId) search.set('userId', params.userId)
+
+  return apiFetch<DailyStudyResponse>(`/api/vocabulary/daily?${search.toString()}`)
+}
+
+export function recordReview(payload: { vocabularyId: string; outcome: ReviewOutcome; userId?: string }) {
+  return apiFetch<VocabularyProgress>('/api/vocabulary/review', { method: 'POST', body: payload })
+}
+
+export function fetchSettings(userId?: string, preferredLevel?: CEFRLevel) {
+  const search = new URLSearchParams()
+  if (userId) search.set('userId', userId)
+  if (preferredLevel) search.set('preferredLevel', preferredLevel)
+  return apiFetch<StudySettings>(`/api/vocabulary/settings?${search.toString()}`)
+}
+
+export function saveSettings(settings: StudySettings) {
+  return apiFetch<StudySettings>('/api/vocabulary/settings', { method: 'POST', body: settings })
+}

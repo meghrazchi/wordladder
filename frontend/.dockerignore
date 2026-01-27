@@ -1,0 +1,9 @@
+node_modules
+dist
+.husky
+.git
+.gitignore
+npm-debug.log
+Dockerfile
+.vite
+coverage
