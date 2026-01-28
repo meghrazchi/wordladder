@@ -126,6 +126,8 @@ deploy:production:
         StrictHostKeyChecking no
       EOF
   script:
+    - set -euo pipefail
+    - set -x
     - export BACKEND_IMAGE="${BACKEND_IMAGE_NAME}:${CI_COMMIT_SHA}"
     - export FRONTEND_IMAGE="${FRONTEND_IMAGE_NAME}:${CI_COMMIT_SHA}"
     - export PLATFORM="${PLATFORM:-linux/amd64}"
@@ -150,11 +152,11 @@ deploy:production:
       SENDMAIL_PATH=${SENDMAIL_PATH:-}
       VITE_API_URL=${VITE_API_URL:-https://api-word-ladder.meghrazchi.com}
       EOF
-    - ssh deploy "mkdir -p ${DEPLOY_PATH}"
-    - scp -o IdentitiesOnly=yes /tmp/deploy/docker-compose.yml deploy:${DEPLOY_PATH}/docker-compose.yml
-    - scp -o IdentitiesOnly=yes /tmp/deploy/.env deploy:${DEPLOY_PATH}/.env
-    - ssh deploy "docker login -u \"$CI_REGISTRY_USER\" -p \"$CI_REGISTRY_PASSWORD\" \"$CI_REGISTRY\""
-    - ssh deploy "cd ${DEPLOY_PATH} && docker compose pull"
-    - ssh deploy "cd ${DEPLOY_PATH} && docker compose up -d --remove-orphans"
+    - ssh -o BatchMode=yes deploy "mkdir -p ${DEPLOY_PATH}"
+    - scp -o IdentitiesOnly=yes -o BatchMode=yes /tmp/deploy/docker-compose.yml deploy:${DEPLOY_PATH}/docker-compose.yml
+    - scp -o IdentitiesOnly=yes -o BatchMode=yes /tmp/deploy/.env deploy:${DEPLOY_PATH}/.env
+    - ssh -o BatchMode=yes deploy "docker login -u \"$CI_REGISTRY_USER\" -p \"$CI_REGISTRY_PASSWORD\" \"$CI_REGISTRY\""
+    - ssh -o BatchMode=yes deploy "cd ${DEPLOY_PATH} && docker compose pull"
+    - ssh -o BatchMode=yes deploy "cd ${DEPLOY_PATH} && docker compose up -d --remove-orphans"
   after_script:
     - rm -f ~/.ssh/id_rsa
