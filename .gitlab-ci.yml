@@ -37,6 +37,7 @@ frontend:test:
 backend:docker:
   stage: build
   image: docker:27.0.3
+  privileged: true
   needs:
     - backend:test
   services:
@@ -62,6 +63,7 @@ backend:docker:
 frontend:docker:
   stage: build
   image: docker:27.0.3
+  privileged: true
   needs:
     - backend:test
     - frontend:test
