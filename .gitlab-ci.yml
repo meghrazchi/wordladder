@@ -6,7 +6,6 @@ stages:
 variables:
   DOCKER_TLS_CERTDIR: ""
   DOCKER_HOST: "tcp://docker:2375"
-  PLATFORM: "linux/amd64"
   BACKEND_IMAGE_NAME: "$CI_REGISTRY_IMAGE/backend"
   FRONTEND_IMAGE_NAME: "$CI_REGISTRY_IMAGE/frontend"
   NODE_VERSION: "22.12.0"
@@ -49,7 +48,7 @@ backend:docker:
     - docker buildx create --use --name ci-builder || docker buildx use ci-builder
     - |
       docker buildx build --pull \
-        --platform "${PLATFORM}" \
+        --platform "linux/amd64,linux/arm64/v8" \
         --build-arg DATABASE_URL="${DATABASE_URL:-postgresql://postgres:postgres@db:5432/wort_ladder?schema=public}" \
         -f backend/Dockerfile \
         -t "$BACKEND_IMAGE_NAME:$CI_COMMIT_SHA" \
@@ -75,7 +74,7 @@ frontend:docker:
     - docker buildx create --use --name ci-builder || docker buildx use ci-builder
     - |
       docker buildx build --pull \
-        --platform "${PLATFORM}" \
+        --platform "linux/amd64,linux/arm64/v8" \
         --build-arg VITE_API_URL="${VITE_API_URL:-https://api-word-ladder.meghrazchi.com}" \
         --build-arg VITE_PWA_DISABLED="${VITE_PWA_DISABLED:-true}" \
         -f frontend/Dockerfile \
@@ -130,11 +129,10 @@ deploy:production:
     - set -x
     - export BACKEND_IMAGE="${BACKEND_IMAGE_NAME}:${CI_COMMIT_SHA}"
     - export FRONTEND_IMAGE="${FRONTEND_IMAGE_NAME}:${CI_COMMIT_SHA}"
-    - export PLATFORM="${PLATFORM:-linux/amd64}"
     - export FRONTEND_PORT="${FRONTEND_PORT:-8080}"
     - mkdir -p /tmp/deploy
     # Render compose with only image tags substituted so other variables remain dynamic
-    - envsubst '$BACKEND_IMAGE $FRONTEND_IMAGE $PLATFORM $FRONTEND_PORT' < deploy/docker-compose.gitlab.yml > /tmp/deploy/docker-compose.yml
+    - envsubst '$BACKEND_IMAGE $FRONTEND_IMAGE $FRONTEND_PORT' < deploy/docker-compose.gitlab.yml > /tmp/deploy/docker-compose.yml
     # Build an .env file from CI/CD variables (defaults mirror docker-compose template)
     - |
       cat > /tmp/deploy/.env <<EOF

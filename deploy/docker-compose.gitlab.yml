@@ -16,7 +16,6 @@ services:
 
   backend:
     image: ${BACKEND_IMAGE}
-    platform: ${PLATFORM:-linux/amd64}
     restart: unless-stopped
     depends_on:
       db:
