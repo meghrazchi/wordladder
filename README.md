@@ -1,23 +1,30 @@
 # Wort Ladder Stack
 
-Full-stack starter with a Vite + React frontend and a NestJS (Fastify) backend backed by Postgres via Prisma. Progressive Web App support, testing, linting, git hooks, and Docker Compose included.
+Full-stack app with Vite + React (frontend) and NestJS + Fastify + Prisma (backend) on Postgres. Includes PWA support, testing, linting, git hooks, Docker Compose, and GitLab CI/CD for build/test/deploy.
 
 ## Requirements
-- Node.js 18+
+- Node.js 24.13.0+
 - npm
 - Docker + Docker Compose (for containers)
 
 ## Environment
-Copy `.env.example` to `.env` and adjust:
+Copy `.env.example` to `.env` for local dev. Key vars:
 ```
 VITE_API_URL=http://localhost:4000
-PORT=4000
-API_KEY=local-dev-key
 DATABASE_URL=postgresql://postgres:postgres@db:5432/wort_ladder?schema=public
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=postgres
-POSTGRES_DB=wort_ladder
+API_KEY=local-dev-key
+SMTP_HOST=...
+SMTP_PORT=587
+SMTP_USER=...
+SMTP_PASS=...
+MAIL_FROM="Wort Ladder <no-reply@wort-ladder.meghrazchi.com>"
+APP_ORIGIN=http://localhost:5173
 ```
+In production, set these as protected GitLab variables:
+- `VITE_API_URL` (e.g., https://api-word-ladder.meghrazchi.com)
+- `APP_ORIGIN` (e.g., https://web-word-ladder.meghrazchi.com)
+- `DATABASE_URL`, `POSTGRES_*`, `API_KEY`
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`
 
 ## Frontend (Vite + React + MUI + Tailwind)
 ```
@@ -27,37 +34,48 @@ npm run dev        # http://localhost:5173
 npm run lint
 npm run test
 ```
-State: Zustand; data: TanStack Query; PWA: `vite-plugin-pwa` (service worker auto-updates). API base URL comes from `VITE_API_URL`.
+State: Zustand; data: TanStack Query; PWA via `vite-plugin-pwa`. API base comes from `VITE_API_URL`.
 
 ## Backend (NestJS + Fastify + Prisma)
 ```
 cd backend
 npm install
 npm run prisma:generate
-npm run prisma:migrate   # requires DATABASE_URL to point at Postgres
-npm run start:dev        # Fastify on http://localhost:4000
+npm run prisma:migrate   # DATABASE_URL must point at Postgres
+npm run start:dev        # http://localhost:4000
 npm run test             # unit tests
-npm run test:e2e         # e2e tests (uses Fastify)
+npm run test:e2e         # e2e tests
 ```
-Features: DTO validation, Swagger at `/docs`, global API-key guard (`x-api-key`, skipped on `/health`), caching, logging interceptor, Prisma + Postgres with sample `Session` model and routes under `/api/sessions`.
+Features: DTO validation, Swagger at `/docs`, API-key guard (`x-api-key`, skipped on `/health`), caching, logging interceptor, vocabulary/session modules, and SMTP mailer (falls back to log if not configured).
 
-## Docker Compose
+## Docker Compose (local)
 ```
 docker-compose up --build
 ```
 Services:
-- frontend: nginx serving Vite build on `localhost:5173` (build arg `VITE_API_URL` defaults to `http://backend:4000`).
-- backend: NestJS on `localhost:4000` with Fastify; runs `prisma migrate deploy` before starting.
-- db: Postgres 16 with persisted volume `db-data`.
+- frontend (nginx) on `localhost:5173` (build arg `VITE_API_URL` defaults to `http://backend:4000`)
+- backend on `localhost:4000` (runs `prisma migrate deploy` at start)
+- db: Postgres 16 with volume `db-data`
+
+## CI/CD (GitLab)
+- Stages: test → build → deploy
+- Tests: backend `npm test --runInBand`, frontend `npm test`
+- Build: multi-arch images pushed to GitLab registry
+- Deploy: SSH to target host, renders `deploy/docker-compose.gitlab.yml`, writes `.env`, `docker compose pull && up -d`
 
 ## Git Hooks
-Hooks are stored in `frontend/.husky` (core.hooksPath is set). Pre-commit runs lint-staged across frontend and backend. If hooks stop working: `git config core.hooksPath frontend/.husky`.
+Hooks live in `frontend/.husky`; lint-staged runs on frontend/back end. If hooks break: `git config core.hooksPath frontend/.husky`.
 
 ## API Map
-- `GET /health` — health and cache/db status (public)
+- `GET /health` — health/cache/db status (public)
 - `GET /docs` — Swagger UI
-- `POST /api/sessions` / `GET /api/sessions` — sample domain module (requires `x-api-key` if set)
+- `POST /api/sessions` / `GET /api/sessions` — session module
+- `POST /api/auth/register`, `/login`, `/verify`, `/forgot`, `/reset`, `/refresh`
+- `GET /api/vocabulary/daily`, `/stats`, `POST /api/vocabulary/review`
+
+## Vocabulary import
+One-off: `docker compose run --rm -e DATABASE_URL=... backend sh -c "npm run db:import:vocab"` (uses `scripts/import-vocab-sql.ts`).
 
 ## Notes
-- Swagger/Prisma assume Postgres; update `DATABASE_URL` for other targets.
-- `npm audit` may flag optional vulnerabilities; review before applying `npm audit fix`.
+- Ensure CORS and APP_ORIGIN/VITE_API_URL are set per environment.
+- Keep secrets in GitLab protected/masked variables, not in git.
