@@ -28,7 +28,7 @@ services:
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
-      MAIL_FROM: ${MAIL_FROM:-"Wort Ladder <no-reply@wort.app>"}
+      MAIL_FROM: ${MAIL_FROM:-"Wort Ladder <word-ladder@meghrazchi.com>"}
       SENDMAIL_PATH: ${SENDMAIL_PATH:-}
       APP_ORIGIN: ${APP_ORIGIN:-https://web-word-ladder.meghrazchi.com}
     ports:
