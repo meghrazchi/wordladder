@@ -8,7 +8,7 @@ variables:
   DOCKER_HOST: "tcp://docker:2375"
   BACKEND_IMAGE_NAME: "$CI_REGISTRY_IMAGE/backend"
   FRONTEND_IMAGE_NAME: "$CI_REGISTRY_IMAGE/frontend"
-  NODE_VERSION: "22.12.0"
+  NODE_VERSION: "24.13.0"
 
 # Run backend unit tests before building images
 backend:test:
