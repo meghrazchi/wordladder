@@ -6,7 +6,6 @@ stages:
 variables:
   DOCKER_TLS_CERTDIR: ""
   DOCKER_HOST: "tcp://docker:2375"
-  PLATFORM: "linux/amd64"
   BACKEND_IMAGE_NAME: "$CI_REGISTRY_IMAGE/backend"
   FRONTEND_IMAGE_NAME: "$CI_REGISTRY_IMAGE/frontend"
   NODE_VERSION: "22.12.0"
@@ -49,7 +48,7 @@ backend:docker:
     - docker buildx create --use --name ci-builder || docker buildx use ci-builder
     - |
       docker buildx build --pull \
-        --platform "${PLATFORM}" \
+        --platform "linux/amd64,linux/arm64/v8" \
         --build-arg DATABASE_URL="${DATABASE_URL:-postgresql://postgres:postgres@db:5432/wort_ladder?schema=public}" \
         -f backend/Dockerfile \
         -t "$BACKEND_IMAGE_NAME:$CI_COMMIT_SHA" \
@@ -75,7 +74,7 @@ frontend:docker:
     - docker buildx create --use --name ci-builder || docker buildx use ci-builder
     - |
       docker buildx build --pull \
-        --platform "${PLATFORM}" \
+        --platform "linux/amd64,linux/arm64/v8" \
         --build-arg VITE_API_URL="${VITE_API_URL:-http://backend:4000}" \
         --build-arg VITE_PWA_DISABLED="${VITE_PWA_DISABLED:-true}" \
         -f frontend/Dockerfile \
