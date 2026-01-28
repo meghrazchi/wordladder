@@ -30,6 +30,7 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-"Wort Ladder <no-reply@wort.app>"}
       SENDMAIL_PATH: ${SENDMAIL_PATH:-}
+      APP_ORIGIN: ${APP_ORIGIN:-https://web-word-ladder.meghrazchi.com}
     ports:
       - "4000:4000"
     command: sh -c "npx prisma migrate deploy && node dist/src/main.js"

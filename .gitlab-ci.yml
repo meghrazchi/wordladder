@@ -148,6 +148,7 @@ deploy:production:
       SMTP_PASS=${SMTP_PASS:-}
       MAIL_FROM="${MAIL_FROM:-Wort Ladder <no-reply@wort.app>}"
       SENDMAIL_PATH=${SENDMAIL_PATH:-}
+      APP_ORIGIN=${APP_ORIGIN:-https://web-word-ladder.meghrazchi.com}
       VITE_API_URL=${VITE_API_URL:-https://api-word-ladder.meghrazchi.com}
       EOF
     - ssh -o BatchMode=yes deploy "mkdir -p ${DEPLOY_PATH}"
