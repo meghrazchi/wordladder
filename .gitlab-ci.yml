@@ -1,0 +1,144 @@
+stages:
+  - test
+  - build
+  - deploy
+
+variables:
+  DOCKER_TLS_CERTDIR: ""
+  BACKEND_IMAGE_NAME: "$CI_REGISTRY_IMAGE/backend"
+  FRONTEND_IMAGE_NAME: "$CI_REGISTRY_IMAGE/frontend"
+  NODE_VERSION: "22.12.0"
+
+# Run backend unit tests before building images
+backend:test:
+  stage: test
+  image: node:${NODE_VERSION}-alpine
+  before_script:
+    - cd backend
+    - npm ci
+  script:
+    - npm test -- --runInBand --watchman=false --passWithNoTests
+  rules:
+    - if: $CI_COMMIT_BRANCH
+
+frontend:test:
+  stage: test
+  image: node:${NODE_VERSION}-alpine
+  before_script:
+    - cd frontend
+    - npm ci
+  script:
+    - npm test
+  rules:
+    - if: $CI_COMMIT_BRANCH
+
+# Build and push the backend image to the GitLab registry
+backend:docker:
+  stage: build
+  image: docker:27.0.3
+  needs:
+    - backend:test
+  services:
+    - docker:27.0.3-dind
+  variables:
+    DOCKER_DRIVER: overlay2
+  script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - |
+      docker build --pull \
+        --build-arg DATABASE_URL="${DATABASE_URL:-postgresql://postgres:postgres@db:5432/wort_ladder?schema=public}" \
+        -f backend/Dockerfile \
+        -t "$BACKEND_IMAGE_NAME:$CI_COMMIT_SHA" \
+        -t "$BACKEND_IMAGE_NAME:$CI_COMMIT_REF_SLUG" \
+        backend
+    - docker push "$BACKEND_IMAGE_NAME:$CI_COMMIT_SHA"
+    - docker push "$BACKEND_IMAGE_NAME:$CI_COMMIT_REF_SLUG"
+  rules:
+    - if: $CI_COMMIT_BRANCH
+
+# Build and push the frontend image to the GitLab registry
+frontend:docker:
+  stage: build
+  image: docker:27.0.3
+  needs:
+    - backend:test
+    - frontend:test
+  services:
+    - docker:27.0.3-dind
+  variables:
+    DOCKER_DRIVER: overlay2
+  script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - |
+      docker build --pull \
+        --build-arg VITE_API_URL="${VITE_API_URL:-http://backend:4000}" \
+        --build-arg VITE_PWA_DISABLED="${VITE_PWA_DISABLED:-true}" \
+        -f frontend/Dockerfile \
+        -t "$FRONTEND_IMAGE_NAME:$CI_COMMIT_SHA" \
+        -t "$FRONTEND_IMAGE_NAME:$CI_COMMIT_REF_SLUG" \
+        frontend
+    - docker push "$FRONTEND_IMAGE_NAME:$CI_COMMIT_SHA"
+    - docker push "$FRONTEND_IMAGE_NAME:$CI_COMMIT_REF_SLUG"
+  rules:
+    - if: $CI_COMMIT_BRANCH
+
+# Deploy to a remote Docker host via SSH using docker compose.
+# Requires CI/CD variables:
+#   DEPLOY_SSH_HOST, DEPLOY_SSH_USER, DEPLOY_SSH_KEY (private key), optional DEPLOY_SSH_PORT (default 22)
+#   DEPLOY_PATH (e.g. /opt/word-ladder)
+#   POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, DATABASE_URL, VITE_API_URL and other app secrets.
+deploy:production:
+  stage: deploy
+  image: docker:27.0.3
+  needs:
+    - backend:docker
+    - frontend:docker
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  environment:
+    name: production
+    url: $APP_BASE_URL
+  before_script:
+    - apk add --no-cache openssh-client bash gettext
+    - mkdir -p ~/.ssh
+    - echo "$DEPLOY_SSH_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+    - chmod 600 ~/.ssh/id_rsa
+    - |
+      cat >> ~/.ssh/config <<EOF
+      Host deploy
+        HostName ${DEPLOY_SSH_HOST}
+        User ${DEPLOY_SSH_USER}
+        Port ${DEPLOY_SSH_PORT:-22}
+        StrictHostKeyChecking no
+      EOF
+  script:
+    - export BACKEND_IMAGE="${BACKEND_IMAGE_NAME}:${CI_COMMIT_SHA}"
+    - export FRONTEND_IMAGE="${FRONTEND_IMAGE_NAME}:${CI_COMMIT_SHA}"
+    - mkdir -p /tmp/deploy
+    # Render compose with only image tags substituted so other variables remain dynamic
+    - envsubst '$BACKEND_IMAGE $FRONTEND_IMAGE' < deploy/docker-compose.gitlab.yml > /tmp/deploy/docker-compose.yml
+    # Build an .env file from CI/CD variables (defaults mirror docker-compose template)
+    - |
+      cat > /tmp/deploy/.env <<EOF
+      POSTGRES_USER=${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB=${POSTGRES_DB:-wort_ladder}
+      DATABASE_URL=${DATABASE_URL:-postgresql://postgres:postgres@db:5432/wort_ladder?schema=public}
+      PORT=${PORT:-4000}
+      API_KEY=${API_KEY:-local-dev-key}
+      SMTP_HOST=${SMTP_HOST:-}
+      SMTP_PORT=${SMTP_PORT:-587}
+      SMTP_USER=${SMTP_USER:-}
+      SMTP_PASS=${SMTP_PASS:-}
+      MAIL_FROM="${MAIL_FROM:-Wort Ladder <no-reply@wort.app>}"
+      SENDMAIL_PATH=${SENDMAIL_PATH:-}
+      VITE_API_URL=${VITE_API_URL:-http://backend:4000}
+      EOF
+    - ssh deploy "mkdir -p ${DEPLOY_PATH}"
+    - scp /tmp/deploy/docker-compose.yml deploy:${DEPLOY_PATH}/docker-compose.yml
+    - scp /tmp/deploy/.env deploy:${DEPLOY_PATH}/.env
+    - ssh deploy "docker login -u \"$CI_REGISTRY_USER\" -p \"$CI_REGISTRY_PASSWORD\" \"$CI_REGISTRY\""
+    - ssh deploy "cd ${DEPLOY_PATH} && docker compose pull"
+    - ssh deploy "cd ${DEPLOY_PATH} && docker compose up -d --remove-orphans"
+  after_script:
+    - rm -f ~/.ssh/id_rsa
