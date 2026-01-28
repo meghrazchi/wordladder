@@ -125,9 +125,11 @@ deploy:production:
   script:
     - export BACKEND_IMAGE="${BACKEND_IMAGE_NAME}:${CI_COMMIT_SHA}"
     - export FRONTEND_IMAGE="${FRONTEND_IMAGE_NAME}:${CI_COMMIT_SHA}"
+    - export PLATFORM="${PLATFORM:-linux/amd64}"
+    - export FRONTEND_PORT="${FRONTEND_PORT:-8080}"
     - mkdir -p /tmp/deploy
     # Render compose with only image tags substituted so other variables remain dynamic
-    - envsubst '$BACKEND_IMAGE $FRONTEND_IMAGE' < deploy/docker-compose.gitlab.yml > /tmp/deploy/docker-compose.yml
+    - envsubst '$BACKEND_IMAGE $FRONTEND_IMAGE $PLATFORM $FRONTEND_PORT' < deploy/docker-compose.gitlab.yml > /tmp/deploy/docker-compose.yml
     # Build an .env file from CI/CD variables (defaults mirror docker-compose template)
     - |
       cat > /tmp/deploy/.env <<EOF
