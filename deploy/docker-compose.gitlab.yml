@@ -37,13 +37,12 @@ services:
 
   frontend:
     image: ${FRONTEND_IMAGE}
-    platform: ${PLATFORM:-linux/amd64}
     restart: unless-stopped
     depends_on:
       backend:
         condition: service_started
     environment:
-      VITE_API_URL: ${VITE_API_URL:-http://backend:4000}
+      VITE_API_URL: ${VITE_API_URL:-https://api-word-ladder.meghrazchi.com}
     ports:
       - "${FRONTEND_PORT:-8080}:80"
 

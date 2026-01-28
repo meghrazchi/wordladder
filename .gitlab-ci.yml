@@ -76,7 +76,7 @@ frontend:docker:
     - |
       docker buildx build --pull \
         --platform "${PLATFORM}" \
-        --build-arg VITE_API_URL="${VITE_API_URL:-http://backend:4000}" \
+        --build-arg VITE_API_URL="${VITE_API_URL:-https://api-word-ladder.meghrazchi.com}" \
         --build-arg VITE_PWA_DISABLED="${VITE_PWA_DISABLED:-true}" \
         -f frontend/Dockerfile \
         -t "$FRONTEND_IMAGE_NAME:$CI_COMMIT_SHA" \
@@ -148,7 +148,7 @@ deploy:production:
       SMTP_PASS=${SMTP_PASS:-}
       MAIL_FROM="${MAIL_FROM:-Wort Ladder <no-reply@wort.app>}"
       SENDMAIL_PATH=${SENDMAIL_PATH:-}
-      VITE_API_URL=${VITE_API_URL:-http://backend:4000}
+      VITE_API_URL=${VITE_API_URL:-https://api-word-ladder.meghrazchi.com}
       EOF
     - ssh deploy "mkdir -p ${DEPLOY_PATH}"
     - scp -o IdentitiesOnly=yes /tmp/deploy/docker-compose.yml deploy:${DEPLOY_PATH}/docker-compose.yml
