@@ -6,6 +6,7 @@ stages:
 variables:
   DOCKER_TLS_CERTDIR: ""
   DOCKER_HOST: "tcp://docker:2375"
+  PLATFORM: "linux/amd64"
   BACKEND_IMAGE_NAME: "$CI_REGISTRY_IMAGE/backend"
   FRONTEND_IMAGE_NAME: "$CI_REGISTRY_IMAGE/frontend"
   NODE_VERSION: "22.12.0"
@@ -45,15 +46,16 @@ backend:docker:
     DOCKER_DRIVER: overlay2
   script:
     - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - docker buildx create --use --name ci-builder || docker buildx use ci-builder
     - |
-      docker build --pull \
+      docker buildx build --pull \
+        --platform "${PLATFORM}" \
         --build-arg DATABASE_URL="${DATABASE_URL:-postgresql://postgres:postgres@db:5432/wort_ladder?schema=public}" \
         -f backend/Dockerfile \
         -t "$BACKEND_IMAGE_NAME:$CI_COMMIT_SHA" \
         -t "$BACKEND_IMAGE_NAME:$CI_COMMIT_REF_SLUG" \
-        backend
-    - docker push "$BACKEND_IMAGE_NAME:$CI_COMMIT_SHA"
-    - docker push "$BACKEND_IMAGE_NAME:$CI_COMMIT_REF_SLUG"
+        backend \
+        --push
   rules:
     - if: $CI_COMMIT_BRANCH
 
@@ -70,16 +72,17 @@ frontend:docker:
     DOCKER_DRIVER: overlay2
   script:
     - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - docker buildx create --use --name ci-builder || docker buildx use ci-builder
     - |
-      docker build --pull \
+      docker buildx build --pull \
+        --platform "${PLATFORM}" \
         --build-arg VITE_API_URL="${VITE_API_URL:-http://backend:4000}" \
         --build-arg VITE_PWA_DISABLED="${VITE_PWA_DISABLED:-true}" \
         -f frontend/Dockerfile \
         -t "$FRONTEND_IMAGE_NAME:$CI_COMMIT_SHA" \
         -t "$FRONTEND_IMAGE_NAME:$CI_COMMIT_REF_SLUG" \
-        frontend
-    - docker push "$FRONTEND_IMAGE_NAME:$CI_COMMIT_SHA"
-    - docker push "$FRONTEND_IMAGE_NAME:$CI_COMMIT_REF_SLUG"
+        frontend \
+        --push
   rules:
     - if: $CI_COMMIT_BRANCH
 
