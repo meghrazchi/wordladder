@@ -101,7 +101,15 @@ deploy:production:
   before_script:
     - apk add --no-cache openssh-client bash gettext
     - mkdir -p ~/.ssh
-    - echo "$DEPLOY_SSH_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+    # Load SSH key from base64, file variable, or raw text
+    - |
+      if [ -n "$DEPLOY_SSH_KEY_BASE64" ]; then
+        echo "$DEPLOY_SSH_KEY_BASE64" | tr -d '\r' | base64 -d > ~/.ssh/id_rsa
+      elif [ -n "$DEPLOY_SSH_KEY_FILE" ] && [ -f "$DEPLOY_SSH_KEY_FILE" ]; then
+        cat "$DEPLOY_SSH_KEY_FILE" | tr -d '\r' > ~/.ssh/id_rsa
+      else
+        echo "$DEPLOY_SSH_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+      fi
     - chmod 600 ~/.ssh/id_rsa
     - |
       cat >> ~/.ssh/config <<EOF
