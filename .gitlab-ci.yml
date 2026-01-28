@@ -118,6 +118,8 @@ deploy:production:
         HostName ${DEPLOY_SSH_HOST}
         User ${DEPLOY_SSH_USER}
         Port ${DEPLOY_SSH_PORT:-22}
+        IdentityFile ~/.ssh/id_rsa
+        IdentitiesOnly yes
         StrictHostKeyChecking no
       EOF
   script:
@@ -144,8 +146,8 @@ deploy:production:
       VITE_API_URL=${VITE_API_URL:-http://backend:4000}
       EOF
     - ssh deploy "mkdir -p ${DEPLOY_PATH}"
-    - scp /tmp/deploy/docker-compose.yml deploy:${DEPLOY_PATH}/docker-compose.yml
-    - scp /tmp/deploy/.env deploy:${DEPLOY_PATH}/.env
+    - scp -o IdentitiesOnly=yes /tmp/deploy/docker-compose.yml deploy:${DEPLOY_PATH}/docker-compose.yml
+    - scp -o IdentitiesOnly=yes /tmp/deploy/.env deploy:${DEPLOY_PATH}/.env
     - ssh deploy "docker login -u \"$CI_REGISTRY_USER\" -p \"$CI_REGISTRY_PASSWORD\" \"$CI_REGISTRY\""
     - ssh deploy "cd ${DEPLOY_PATH} && docker compose pull"
     - ssh deploy "cd ${DEPLOY_PATH} && docker compose up -d --remove-orphans"
