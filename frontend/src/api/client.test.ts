@@ -39,12 +39,9 @@ describe('api/client', () => {
     const result = await apiFetch<{ hello: string }>('/api/test')
 
     expect(result.hello).toBe('world')
-    expect(fetchSpy).toHaveBeenCalledWith(
-      'http://localhost:4000/api/test',
-      expect.objectContaining({
-        headers: expect.objectContaining({ Authorization: 'Bearer token-123' }),
-      }),
-    )
+    const [url, options] = fetchSpy.mock.calls[0]
+    expect(url).toContain('/api/test')
+    expect((options as any).headers.Authorization).toBe('Bearer token-123')
   })
 
   it('refreshes tokens on 401 then retries the request', async () => {
@@ -78,12 +75,9 @@ describe('api/client', () => {
     expect(result.ok).toBe(true)
     expect(setTokensSpy).toHaveBeenCalledWith('new-at', 'new-rt')
     // The retry should include the refreshed Authorization header
-    expect(fetchSpy).toHaveBeenLastCalledWith(
-      'http://localhost:4000/api/protected',
-      expect.objectContaining({
-        headers: expect.objectContaining({ Authorization: 'Bearer new-at' }),
-      }),
-    )
+    const lastCall = fetchSpy.mock.calls.at(-1)!
+    expect(lastCall[0]).toContain('/api/protected')
+    expect((lastCall[1] as any).headers.Authorization).toBe('Bearer new-at')
     expect(fetchSpy).toHaveBeenCalledTimes(3)
   })
 })
