@@ -21,10 +21,8 @@ MAIL_FROM="Wort Ladder <no-reply@wort-ladder.meghrazchi.com>"
 APP_ORIGIN=http://localhost:5173
 ```
 In production, set these as protected GitLab variables:
-- `VITE_API_URL` (e.g., https://api-word-ladder.meghrazchi.com)
-- `APP_ORIGIN` (e.g., https://web-word-ladder.meghrazchi.com)
-- `DATABASE_URL`, `POSTGRES_*`, `API_KEY`
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`
+- Required: `VITE_API_URL` (e.g., https://api-word-ladder.meghrazchi.com), `APP_ORIGIN` (e.g., https://web-word-ladder.meghrazchi.com), `APP_BASE_URL` (public frontend URL for environment metadata), `DATABASE_URL`, `POSTGRES_*`, `API_KEY`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, deploy SSH vars (`DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_KEY_BASE64`, `DEPLOY_PATH`, optional `DEPLOY_SSH_PORT`).
+- Optional: `FRONTEND_PORT` (default 8080), `VITE_PWA_DISABLED` (default true), `JWT_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`, `GUEST_DAILY_WORDS`, `VOCAB_GUEST_DAILY_LIMIT`.
 
 ## Frontend (Vite + React + MUI + Tailwind)
 ```
