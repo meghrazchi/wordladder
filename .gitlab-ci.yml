@@ -1,3 +1,11 @@
+# Only run pipelines for this repo:
+# git@gitlab.com:benza-group/word-ladder.git
+workflow:
+  rules:
+    - if: '$CI_PROJECT_PATH == "benza-group/word-ladder"'
+      when: always
+    - when: never
+
 stages:
   - test
   - build
