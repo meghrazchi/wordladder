@@ -6,6 +6,8 @@ import {
   IsOptional,
   IsPositive,
   Matches,
+  IsString,
+  Length,
 } from 'class-validator';
 
 export class GetDailyQueryDto {
@@ -26,4 +28,16 @@ export class GetDailyQueryDto {
     message: 'userId must be a UUID or guest id starting with g-',
   })
   userId?: string;
+
+  @ApiPropertyOptional({ description: 'UI language for translations', example: 'en' })
+  @IsOptional()
+  @IsString()
+  @Length(2, 5)
+  lang?: string;
+
+  @ApiPropertyOptional({ description: 'Learning language deck', example: 'de' })
+  @IsOptional()
+  @IsString()
+  @Length(2, 5)
+  learningLang?: string;
 }

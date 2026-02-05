@@ -79,4 +79,8 @@ export const fa = {
   userChip: 'کاربر',
   loading: 'در حال بارگذاری...',
   language: 'زبان',
+  learningLanguage: 'زبان لغات',
+  reviewSaveError: 'ذخیره مرور انجام نشد. دوباره تلاش کنید.',
+  dailyWordsLimitError: 'تعداد لغت روزانه نباید بیش از ۵۰ باشد.',
+  notes: 'یادداشت‌ها',
 }

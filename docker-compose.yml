@@ -7,7 +7,7 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: ${POSTGRES_DB:-wort_ladder}
+      POSTGRES_DB: ${POSTGRES_DB:-word_ladder}
     ports:
       - '5432:5432'
     volumes:
@@ -23,16 +23,16 @@ services:
       context: ./backend
       dockerfile: Dockerfile
       args:
-        DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@db:5432/wort_ladder?schema=public}
+        DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@db:5432/word_ladder?schema=public}
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@db:5432/wort_ladder?schema=public}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@db:5432/word_ladder?schema=public}
       PORT: ${PORT:-4000}
       API_KEY: ${API_KEY:-local-dev-key}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
-      MAIL_FROM: ${MAIL_FROM:-"Wort Ladder <no-reply@wort.app>"}
+      MAIL_FROM: ${MAIL_FROM:-"Word Ladder <no-reply@wort.app>"}
       SENDMAIL_PATH: ${SENDMAIL_PATH:-}
     depends_on:
       db:

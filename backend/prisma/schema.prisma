@@ -1,5 +1,5 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
   binaryTargets = ["native", "linux-musl", "linux-musl-openssl-3.0.x"]
 }
 
@@ -60,23 +60,23 @@ enum UserStatus {
 }
 
 model User {
-  id         String               @id @default(uuid())
-  email      String               @unique
-  name       String?
-  firstName  String?
-  lastName   String?
-  passwordHash String?
-  role       UserRole             @default(USER)
-  status     UserStatus           @default(ACTIVE)
-  registeredAt DateTime           @default(now())
-  lastLoginAt DateTime?
-  verifications EmailVerification[]
-  refreshTokens RefreshToken[]
-  createdAt  DateTime             @default(now())
-  updatedAt  DateTime             @updatedAt
-  sessions   Session[]
-  progresses VocabularyProgress[]
-  settings   StudySetting?
+  id             String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email          String               @unique
+  name           String?
+  firstName      String?
+  lastName       String?
+  passwordHash   String?
+  role           UserRole             @default(USER)
+  status         UserStatus           @default(ACTIVE)
+  registeredAt   DateTime             @default(now())
+  lastLoginAt    DateTime?
+  verifications  EmailVerification[]
+  refreshTokens  RefreshToken[]
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  sessions       Session[]
+  progresses     VocabularyProgress[]
+  settings       StudySetting?
   passwordResets PasswordReset[]
 
   @@index([role])
@@ -84,69 +84,78 @@ model User {
 }
 
 model EmailVerification {
-  id         String   @id @default(uuid())
-  token      String   @unique
-  user       User     @relation(fields: [userId], references: [id])
-  userId     String
-  expiresAt  DateTime
-  usedAt     DateTime?
-  createdAt  DateTime @default(now())
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  token     String    @unique
+  user      User      @relation(fields: [userId], references: [id])
+  userId    String    @db.Uuid
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
 
   @@index([userId])
   @@index([token])
 }
 
 model RefreshToken {
-  id         String   @id @default(uuid())
-  tokenHash  String
-  user       User     @relation(fields: [userId], references: [id])
-  userId     String
-  expiresAt  DateTime
-  revokedAt  DateTime?
-  createdAt  DateTime @default(now())
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tokenHash String
+  user      User      @relation(fields: [userId], references: [id])
+  userId    String    @db.Uuid
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
 
   @@index([userId])
 }
 
 model Session {
-  id        String   @id @default(uuid())
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   user      User?    @relation(fields: [userId], references: [id])
-  userId    String?
+  userId    String?  @db.Uuid
   note      String   @db.Text
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
 model Vocabulary {
-  id            String        @id @default(uuid())
-  rank          Int           @unique
+  id            String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  languageCode  String                  @default("de")
+  rank          Int
   word          String
   lemma         String
   pos           PosTag
   pronunciation String?
   grammar       String?
-  exampleDe     String?
+  example       String?
   level         CEFRLevel
-  notes         String?       @db.Text
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  notes         String?                 @db.Text
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
   progresses    VocabularyProgress[]
+  translations  VocabularyTranslation[]
+  setItems      VocabularySetItem[]
 
+  language LanguageConfig @relation(fields: [languageCode], references: [code])
+
+  @@index([languageCode])
   @@index([level])
+  @@unique([languageCode, rank])
+  // Uncomment if you also want per-language word uniqueness
+  // @@unique([languageCode, word])
 }
 
 model VocabularyProgress {
-  id            String        @id @default(uuid())
-  vocabularyId  String
-  userId        String?
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vocabularyId  String         @db.Uuid
+  userId        String?        @db.Uuid
   guestId       String?
-  status        StudyStatus   @default(NOT_STARTED)
+  status        StudyStatus    @default(NOT_STARTED)
   lastSeenAt    DateTime?
   nextReviewAt  DateTime?
   reviewOutcome ReviewOutcome?
-  visits        Int           @default(0)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  visits        Int            @default(0)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   vocabulary Vocabulary @relation(fields: [vocabularyId], references: [id])
   user       User?      @relation(fields: [userId], references: [id])
@@ -158,15 +167,32 @@ model VocabularyProgress {
   @@index([guestId])
 }
 
+model VocabularyTranslation {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vocabularyId String   @db.Uuid
+  languageCode String
+  definition   String   @db.Text
+  example      String?  @db.Text
+  notes        String?  @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  vocabulary Vocabulary     @relation(fields: [vocabularyId], references: [id])
+  language   LanguageConfig @relation(fields: [languageCode], references: [code])
+
+  @@unique([vocabularyId, languageCode])
+  @@index([languageCode])
+}
+
 model StudySetting {
-  id                   String     @id @default(uuid())
-  userId               String?    @unique
-  preferredLevel       CEFRLevel  @default(A1)
-  dailyNewWords        Int        @default(10)
-  dailyReviewLimit     Int        @default(20)
-  notificationsEnabled Boolean    @default(true)
-  createdAt            DateTime   @default(now())
-  updatedAt            DateTime   @updatedAt
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId               String?   @unique @db.Uuid
+  preferredLevel       CEFRLevel @default(A1)
+  dailyNewWords        Int       @default(10)
+  dailyReviewLimit     Int       @default(20)
+  notificationsEnabled Boolean   @default(true)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   user User? @relation(fields: [userId], references: [id])
 }
@@ -177,17 +203,51 @@ model LanguageConfig {
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  vocabularies           Vocabulary[]
+  vocabularyTranslations VocabularyTranslation[]
+  vocabSets              VocabularySet[]
 }
 
 model PasswordReset {
-  id        String   @id @default(uuid())
-  token     String   @unique
-  userId    String
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  token     String    @unique
+  userId    String    @db.Uuid
   expiresAt DateTime
   usedAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+model VocabularySet {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug         String   @unique
+  name         String
+  languageCode String
+  description  String?
+  levelHint    CEFRLevel?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  language LanguageConfig @relation(fields: [languageCode], references: [code])
+  items    VocabularySetItem[]
+}
+
+model VocabularySetItem {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vocabularyId String   @db.Uuid
+  setId        String   @db.Uuid
+  position     Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  vocabulary Vocabulary   @relation(fields: [vocabularyId], references: [id])
+  set        VocabularySet @relation(fields: [setId], references: [id])
+
+  @@unique([setId, vocabularyId])
+  @@index([setId])
+  @@index([vocabularyId])
 }

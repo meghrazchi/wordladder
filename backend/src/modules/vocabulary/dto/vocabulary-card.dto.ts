@@ -41,14 +41,20 @@ export class VocabularyCardDto {
   @ApiPropertyOptional()
   grammar?: string | null;
 
-  @ApiPropertyOptional()
-  exampleDe?: string | null;
+  @ApiPropertyOptional({ description: 'Example sentence in the source/learning language' })
+  example?: string | null;
 
   @ApiProperty({ enum: CEFRLevel })
   level!: CEFRLevel;
 
   @ApiPropertyOptional()
   notes?: string | null;
+
+  @ApiProperty()
+  languageCode!: string;
+
+  @ApiPropertyOptional({ description: 'Translated definition in requested language' })
+  translation?: string | null;
 
   @ApiPropertyOptional({ type: VocabularyProgressDto })
   progress?: VocabularyProgressDto;

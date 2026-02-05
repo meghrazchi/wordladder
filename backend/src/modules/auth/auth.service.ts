@@ -117,12 +117,16 @@ export class AuthService {
         'Verify your Wort Ladder account',
         `<p>Hi ${user.firstName ?? 'there'},</p><p>Please verify your email by clicking the link below:</p><p><a href="${verifyLink}">${verifyLink}</a></p><p>If you did not request this, please ignore.</p>`,
       );
+      this.logger.log(`Registration: verification email queued to ${user.email}`);
 
       return { message: 'Registered. Check your email to verify.' };
     } catch (error: any) {
       if (error?.code === 'P2002') {
         throw new BadRequestException('Email already registered');
       }
+      this.logger.error(
+        `Registration failed for ${registerDto.email}: ${error?.message ?? 'unknown error'}`,
+      );
       throw new InternalServerErrorException(error?.message ?? 'Could not complete registration');
     }
   }

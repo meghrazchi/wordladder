@@ -82,4 +82,8 @@ export const en = {
   userChip: 'User',
   loading: 'Loading...',
   language: 'Language',
+  learningLanguage: 'Deck language',
+  reviewSaveError: 'Could not save your review. Please retry.',
+  dailyWordsLimitError: 'Daily words cannot be more than 50.',
+  notes: 'Notes',
 }

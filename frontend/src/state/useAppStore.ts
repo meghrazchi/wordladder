@@ -10,6 +10,7 @@ type AppState = {
   level: CEFRLevel
   dailyWords: number
   language: 'en' | 'de' | 'fa'
+  learningLang: 'en' | 'de' | 'fa'
   lastSyncedAt?: string
   accessToken?: string
   refreshToken?: string
@@ -19,6 +20,7 @@ type AppState = {
   setLevel: (value: CEFRLevel) => void
   setDailyWords: (value: number) => void
   setLanguage: (value: AppState['language']) => void
+  setLearningLang: (value: AppState['learningLang']) => void
   setLastSyncedAt: (value: string) => void
   setTokens: (accessToken?: string, refreshToken?: string) => void
   clearUser: () => void
@@ -34,6 +36,7 @@ export const useAppStore = create<AppState>()(
       level: 'A1',
       dailyWords: 10,
       language: 'en',
+      learningLang: 'de',
       lastSyncedAt: undefined,
       accessToken: undefined,
       refreshToken: undefined,
@@ -48,6 +51,7 @@ export const useAppStore = create<AppState>()(
       setLevel: (value) => set({ level: value }),
       setDailyWords: (value) => set({ dailyWords: value }),
       setLanguage: (value) => set({ language: value }),
+      setLearningLang: (value) => set({ learningLang: value }),
       setLastSyncedAt: (value) => set({ lastSyncedAt: value }),
       setTokens: (accessToken, refreshToken) => set({ accessToken, refreshToken }),
       clearUser: () =>

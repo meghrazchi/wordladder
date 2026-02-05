@@ -79,4 +79,8 @@ export const de = {
   userChip: 'Nutzer',
   loading: 'Laden...',
   language: 'Sprache',
+  learningLanguage: 'Vokabel-Sprache',
+  reviewSaveError: 'Bewertung konnte nicht gespeichert werden. Bitte erneut versuchen.',
+  dailyWordsLimitError: 'Wörter pro Tag dürfen 50 nicht überschreiten.',
+  notes: 'Notizen',
 }

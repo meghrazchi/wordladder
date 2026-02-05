@@ -6,6 +6,7 @@ import {
   StudyStatus,
   Vocabulary,
   VocabularyProgress,
+  VocabularyTranslation,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { GetDailyQueryDto } from './dto/get-daily-query.dto';
@@ -34,6 +35,8 @@ export class VocabularyService {
 
   async getDaily(query: GetDailyQueryDto): Promise<DailyStudyResponseDto> {
     const today = new Date();
+    const uiLang = query.lang ?? 'en';
+    const learningLang = query.learningLang ?? 'de';
 
     const isGuest = !query.userId || query.userId.startsWith('g-');
     const guestId = isGuest ? query.userId ?? undefined : undefined;
@@ -57,23 +60,30 @@ export class VocabularyService {
       ? `Guest mode is limited to level A1. Register or log in to unlock more levels.`
       : undefined;
 
-    const includeProgress: Prisma.VocabularyInclude | undefined = resolvedUserId
-      ? {
-          progresses: {
-            where: { userId: resolvedUserId },
-            orderBy: { updatedAt: 'desc' as const },
-            take: 1,
-          },
-        }
-      : guestId
+    const includeProgress: Prisma.VocabularyInclude = {
+      translations: {
+        where: { languageCode: uiLang },
+        orderBy: { updatedAt: 'desc' },
+        take: 1,
+      },
+      ...(resolvedUserId
         ? {
             progresses: {
-              where: { guestId },
+              where: { userId: resolvedUserId },
               orderBy: { updatedAt: 'desc' as const },
               take: 1,
             },
           }
-        : undefined;
+        : guestId
+          ? {
+              progresses: {
+                where: { guestId },
+                orderBy: { updatedAt: 'desc' as const },
+                take: 1,
+              },
+            }
+          : {}),
+    };
 
     // If the guest already studied their quota today, short-circuit with a registration prompt
     if (isGuest && guestId) {
@@ -109,6 +119,7 @@ export class VocabularyService {
     const vocabulary = await this.prisma.vocabulary.findMany({
       where: {
         level,
+        languageCode: learningLang,
       },
       orderBy: [{ rank: 'asc' }],
       take: availableSlots,
@@ -120,8 +131,9 @@ export class VocabularyService {
         ? (item as typeof item & { progresses?: VocabularyProgress[] }).progresses?.[0]
         : guestId
           ? (item as typeof item & { progresses?: VocabularyProgress[] }).progresses?.[0]
-        : undefined;
-      return this.toCardDto(item, progress);
+          : undefined;
+      const translation = (item as typeof item & { translations?: VocabularyTranslation[] }).translations?.[0];
+      return this.toCardDto(item, progress, translation);
     });
 
     const now = new Date();
@@ -375,6 +387,7 @@ export class VocabularyService {
   private toCardDto(
     vocabulary: Vocabulary,
     progress?: VocabularyProgress,
+    translation?: VocabularyTranslation,
   ): VocabularyCardDto {
     return {
       id: vocabulary.id,
@@ -384,9 +397,11 @@ export class VocabularyService {
       pos: vocabulary.pos,
       pronunciation: vocabulary.pronunciation,
       grammar: vocabulary.grammar,
-      exampleDe: vocabulary.exampleDe,
+      example: translation?.example ?? vocabulary.example ?? undefined,
+      translation: translation?.definition ?? undefined,
       level: vocabulary.level,
       notes: vocabulary.notes,
+      languageCode: vocabulary.languageCode,
       progress: progress ? this.toProgressDto(progress) : undefined,
     };
   }

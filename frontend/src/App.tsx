@@ -35,6 +35,7 @@ import {
   Toolbar,
   Tooltip,
   Typography,
+  Snackbar,
 } from '@mui/material'
 import Tabs from '@mui/material/Tabs'
 import Grid from '@mui/material/GridLegacy'
@@ -72,6 +73,8 @@ function App() {
     clearUser,
     language,
     setLanguage,
+    learningLang,
+    setLearningLang,
     setNameParts,
   } = useAppStore()
   const [deck, setDeck] = useState<VocabularyCard[]>([])
@@ -100,6 +103,11 @@ function App() {
   const [resetMessage, setResetMessage] = useState<string | null>(null)
   const [resetError, setResetError] = useState<string | null>(null)
   const [resetLoading, setResetLoading] = useState(false)
+  const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'info' | 'warning' | 'error' }>({
+    open: false,
+    message: '',
+    severity: 'info',
+  })
   const [hydrated, setHydrated] = useState<boolean>(
     (useAppStore as any).persist?.hasHydrated?.() ?? false,
   )
@@ -226,8 +234,11 @@ function App() {
       if (!active.find((l) => l.code === language)) {
         setLanguage(active[0].code)
       }
+      if (!active.find((l) => l.code === learningLang)) {
+        setLearningLang(active[0].code)
+      }
     }
-  }, [languageConfig, language, setLanguage])
+  }, [languageConfig, language, learningLang, setLanguage, setLearningLang])
 
   useEffect(() => {
     document.documentElement.dir = getDirection(language)
@@ -258,16 +269,17 @@ function App() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['settings', userId] })
-      queryClient.invalidateQueries({ queryKey: ['daily', level, userId] })
+      queryClient.invalidateQueries({ queryKey: ['daily', level, userId, language, learningLang] })
+      setToast({ open: true, message: tt('saved'), severity: 'success' })
     },
     onError: (error: unknown) => {
-      window.alert(extractError(error))
+      setToast({ open: true, message: extractError(error), severity: 'error' })
     },
   })
 
   const { data: studyData, isLoading: studyLoading } = useQuery<DailyStudyResponse>({
-    queryKey: ['daily', level, userId],
-    queryFn: () => getDailyDeck({ level, userId, limit: dailyWords }),
+    queryKey: ['daily', level, userId, language, learningLang],
+    queryFn: () => getDailyDeck({ level, userId, limit: dailyWords, lang: language, learningLang }),
     enabled: hydrated,
     staleTime: 60_000,
   })
@@ -312,10 +324,11 @@ function App() {
   const reviewMutation = useMutation({
     mutationFn: (payload: { vocabularyId: string; outcome: ReviewOutcome }) =>
       recordReview({ ...payload, userId }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['daily', level, userId] }),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: ['daily', level, userId, language, learningLang] }),
     onError: (error: unknown) => {
       console.error('Review update failed', error)
-      window.alert('Could not save your review. Please retry.')
+      setToast({ open: true, message: tt('reviewSaveError'), severity: 'error' })
     },
   })
 
@@ -426,6 +439,23 @@ function App() {
             {currentCard.grammar}
           </Typography>
         )}
+        {currentCard.translation && (
+          <Typography variant="h5" className="font-semibold tracking-tight">
+            {currentCard.translation}
+          </Typography>
+        )}
+        {currentCard.notes && (
+          <Card variant="outlined" sx={{ borderStyle: 'dotted' }}>
+            <CardContent>
+              <Typography variant="subtitle2" color="text.secondary">
+                {tt('notes')}
+              </Typography>
+              <Typography variant="body2" color="text.secondary" className="mt-1">
+                {currentCard.notes}
+              </Typography>
+            </CardContent>
+          </Card>
+        )}
         <Card variant="outlined" sx={{ borderStyle: 'dashed' }}>
           <CardContent>
             <Stack direction="row" spacing={1} alignItems="center">
@@ -433,7 +463,7 @@ function App() {
               <Typography variant="subtitle2">{tt('example')}</Typography>
             </Stack>
             <Typography variant="body1" className="mt-2 font-semibold text-white">
-              {currentCard.exampleDe ?? tt('noExample')}
+              {currentCard.example ?? tt('noExample')}
             </Typography>
           </CardContent>
         </Card>
@@ -476,6 +506,22 @@ function App() {
 
   return (
     <Box className="relative min-h-screen text-slate-100">
+      <Snackbar
+        open={toast.open}
+        autoHideDuration={3000}
+        onClose={() => setToast((t) => ({ ...t, open: false }))}
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+      >
+        <Alert
+          severity={toast.severity}
+          onClose={() => setToast((t) => ({ ...t, open: false }))}
+          variant="filled"
+          sx={{ width: '100%' }}
+        >
+          {toast.message}
+        </Alert>
+      </Snackbar>
+
       <Box className="absolute inset-0 -z-10 opacity-80">
         <Box className="absolute inset-0 bg-gradient-to-b from-transparent via-[#0a1628cc] to-[#050b14]" />
       </Box>
@@ -511,6 +557,21 @@ function App() {
               label={tt('language')}
               value={language}
               onChange={(event) => setLanguage(event.target.value as any)}
+            >
+              {availableLanguages.map((lang) => (
+                <MenuItem key={lang.code} value={lang.code}>
+                  {lang.label}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ minWidth: 150, mr: 2 }}>
+            <InputLabel id="learning-lang-select-label">{tt('learningLanguage')}</InputLabel>
+            <Select
+              labelId="learning-lang-select-label"
+              label={tt('learningLanguage')}
+              value={learningLang}
+              onChange={(event) => setLearningLang(event.target.value as any)}
             >
               {availableLanguages.map((lang) => (
                 <MenuItem key={lang.code} value={lang.code}>
@@ -669,19 +730,28 @@ function App() {
                           ))}
                         </Select>
                       </FormControl>
-                      <TextField
-                        fullWidth
-                        type="number"
-                        label={tt('wordsPerDay')}
-                        value={dailyWords}
-                        onChange={(event) => setDailyWords(Number(event.target.value || dailyWords))}
-                        inputProps={{ min: 1, max: 50 }}
-                      />
+          <TextField
+            fullWidth
+            type="number"
+            label={tt('wordsPerDay')}
+            value={dailyWords}
+            onChange={(event) => {
+              const next = Number(event.target.value || dailyWords)
+              setDailyWords(Math.min(50, Math.max(1, next)))
+            }}
+            inputProps={{ min: 1, max: 50 }}
+          />
                     </Stack>
                     <Stack direction="row" spacing={1} alignItems="center">
                       <Button
                         variant="contained"
-                        onClick={() => saveSettingsMutation.mutate()}
+                        onClick={() => {
+                          if (dailyWords > 50) {
+                            setToast({ open: true, message: tt('dailyWordsLimitError'), severity: 'warning' })
+                            return
+                          }
+                          saveSettingsMutation.mutate()
+                        }}
                         disabled={saveSettingsMutation.isPending || settingsLoading}
                       >
                         {saveSettingsMutation.isPending ? tt('saving') : tt('saveSettings')}

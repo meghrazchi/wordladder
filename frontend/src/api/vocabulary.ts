@@ -35,9 +35,11 @@ export type VocabularyCard = {
   pos: PosTag
   pronunciation?: string | null
   grammar?: string | null
-  exampleDe?: string | null
+  example?: string | null
+  translation?: string | null
   level: CEFRLevel
   notes?: string | null
+  languageCode: string
   progress?: VocabularyProgress
 }
 
@@ -75,6 +77,8 @@ type DailyParams = Partial<{
   level: CEFRLevel
   limit: number
   userId: string
+  lang: string
+  learningLang: string
 }>
 
 export function getDailyDeck(params: DailyParams) {
@@ -82,6 +86,8 @@ export function getDailyDeck(params: DailyParams) {
   if (params.level) search.set('level', params.level)
   if (params.limit) search.set('limit', String(params.limit))
   if (params.userId) search.set('userId', params.userId)
+  if (params.lang) search.set('lang', params.lang)
+  if (params.learningLang) search.set('learningLang', params.learningLang)
 
   return apiFetch<DailyStudyResponse>(`/api/vocabulary/daily?${search.toString()}`)
 }
