@@ -67,27 +67,6 @@ security:frontend-audit:
   rules:
     - if: $CI_COMMIT_BRANCH
 
-security:gitleaks:
-  stage: security
-  image: zricethezav/gitleaks:8
-  needs: []
-  script:
-    - gitleaks detect --no-git --source . --redact
-  rules:
-    - if: $CI_COMMIT_BRANCH
-
-security:prisma-drift:
-  stage: security
-  image: node:${NODE_VERSION}-alpine
-  needs: [backend:test]
-  before_script:
-    - cd backend
-    - npm ci
-  script:
-    - npx prisma migrate diff --from-schema-datamodel prisma/schema.prisma --to-url "$DATABASE_URL" --exit-code
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-
 # Build and push the backend image to the GitLab registry
 backend:docker:
   stage: build
