@@ -83,4 +83,7 @@ export const de = {
   reviewSaveError: 'Bewertung konnte nicht gespeichert werden. Bitte erneut versuchen.',
   dailyWordsLimitError: 'Wörter pro Tag dürfen 50 nicht überschreiten.',
   notes: 'Notizen',
+  playWord: 'Wort anhören',
+  playExample: 'Beispielsatz anhören',
+  ttsNotSupported: 'Text-to-Speech ist auf diesem Gerät nicht verfügbar.',
 }

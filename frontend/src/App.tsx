@@ -1,4 +1,5 @@
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
+import { useCallback } from 'react'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import CloudOutlinedIcon from '@mui/icons-material/CloudOutlined'
 import HistoryEduIcon from '@mui/icons-material/HistoryEdu'
@@ -8,6 +9,7 @@ import SwipeLeftIcon from '@mui/icons-material/SwipeLeft'
 import SwipeRightIcon from '@mui/icons-material/SwipeRight'
 import VerifiedIcon from '@mui/icons-material/Verified'
 import WarningAmberIcon from '@mui/icons-material/WarningAmber'
+import VolumeUpIcon from '@mui/icons-material/VolumeUp'
 import {
   AppBar,
   Box,
@@ -36,6 +38,7 @@ import {
   Tooltip,
   Typography,
   Snackbar,
+  IconButton,
 } from '@mui/material'
 import Tabs from '@mui/material/Tabs'
 import Grid from '@mui/material/GridLegacy'
@@ -108,10 +111,25 @@ function App() {
     message: '',
     severity: 'info',
   })
+  const tt = (key: Parameters<typeof t>[1]) => t(language as any, key)
+  const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window
+  const speak = useCallback(
+    (text?: string, lang?: string) => {
+      if (!canSpeak || !text) {
+        setToast({ open: true, message: tt('ttsNotSupported'), severity: 'info' })
+        return
+      }
+      const utterance = new SpeechSynthesisUtterance(text)
+      if (lang) utterance.lang = lang
+      utterance.rate = 0.95
+      window.speechSynthesis.cancel()
+      window.speechSynthesis.speak(utterance)
+    },
+    [canSpeak, tt],
+  )
   const [hydrated, setHydrated] = useState<boolean>(
     (useAppStore as any).persist?.hasHydrated?.() ?? false,
   )
-  const tt = (key: Parameters<typeof t>[1]) => t(language as any, key)
   const [verifyMessage, setVerifyMessage] = useState<string | null>(null)
   const [verifyError, setVerifyError] = useState<string | null>(null)
 
@@ -419,7 +437,7 @@ function App() {
         <Box
           sx={{
             display: 'grid',
-            gridTemplateColumns: '1fr auto',
+            gridTemplateColumns: '1fr auto auto',
             alignItems: 'center',
             gap: 1,
           }}
@@ -430,6 +448,16 @@ function App() {
           <Typography variant="body1" color="text.secondary" className="text-right">
             {currentCard.pronunciation ?? '—'}
           </Typography>
+          <Tooltip title={tt('playWord')}>
+            <IconButton
+              color="primary"
+              aria-label={tt('playWord')}
+              onClick={() => speak(currentCard.word, currentCard.languageCode)}
+              disabled={!canSpeak}
+            >
+              <VolumeUpIcon />
+            </IconButton>
+          </Tooltip>
         </Box>
         <Typography variant="body1" color="text.secondary">
           {tt('lemma')}: <strong>{currentCard.lemma}</strong>
@@ -461,6 +489,19 @@ function App() {
             <Stack direction="row" spacing={1} alignItems="center">
               <HistoryEduIcon color="secondary" />
               <Typography variant="subtitle2">{tt('example')}</Typography>
+              <Tooltip title={tt('playExample')}>
+                <span>
+                  <IconButton
+                    size="small"
+                    color="secondary"
+                    aria-label={tt('playExample')}
+                    onClick={() => speak(currentCard.example ?? undefined, currentCard.languageCode)}
+                    disabled={!canSpeak || !currentCard.example}
+                  >
+                    <VolumeUpIcon fontSize="small" />
+                  </IconButton>
+                </span>
+              </Tooltip>
             </Stack>
             <Typography variant="body1" className="mt-2 font-semibold text-white">
               {currentCard.example ?? tt('noExample')}

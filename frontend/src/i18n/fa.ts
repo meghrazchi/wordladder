@@ -83,4 +83,7 @@ export const fa = {
   reviewSaveError: 'ذخیره مرور انجام نشد. دوباره تلاش کنید.',
   dailyWordsLimitError: 'تعداد لغت روزانه نباید بیش از ۵۰ باشد.',
   notes: 'یادداشت‌ها',
+  playWord: 'پخش کلمه',
+  playExample: 'پخش جمله نمونه',
+  ttsNotSupported: 'امکان تبدیل متن به گفتار روی این دستگاه نیست.',
 }
