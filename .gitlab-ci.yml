@@ -77,7 +77,6 @@ backend:docker:
   services:
     - name: docker:27.0.3-dind
       command: ["--tls=false"]
-      privileged: true
   variables:
     DOCKER_DRIVER: overlay2
   script:
@@ -105,7 +104,6 @@ frontend:docker:
   services:
     - name: docker:27.0.3-dind
       command: ["--tls=false"]
-      privileged: true
   variables:
     DOCKER_DRIVER: overlay2
   script:
@@ -133,7 +131,6 @@ admin:docker:
   services:
     - name: docker:27.0.3-dind
       command: ["--tls=false"]
-      privileged: true
   variables:
     DOCKER_DRIVER: overlay2
   script:
