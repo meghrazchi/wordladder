@@ -46,5 +46,16 @@ services:
     ports:
       - "${FRONTEND_PORT:-8080}:80"
 
+  admin:
+    image: ${ADMIN_IMAGE}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      VITE_API_BASE: ${VITE_API_BASE:-https://api-word-ladder.meghrazchi.com/api}
+    ports:
+      - "${ADMIN_PORT:-8081}:80"
+
 volumes:
   db-data:

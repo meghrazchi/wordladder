@@ -222,10 +222,12 @@ deploy:production:
     - set -x
     - export BACKEND_IMAGE="${BACKEND_IMAGE_NAME}:${CI_COMMIT_SHA}"
     - export FRONTEND_IMAGE="${FRONTEND_IMAGE_NAME}:${CI_COMMIT_SHA}"
+    - export ADMIN_IMAGE="${ADMIN_IMAGE_NAME}:${CI_COMMIT_SHA}"
     - export FRONTEND_PORT="${FRONTEND_PORT:-8080}"
+    - export ADMIN_PORT="${ADMIN_PORT:-8081}"
     - mkdir -p /tmp/deploy
     # Render compose with only image tags substituted so other variables remain dynamic
-    - envsubst '$BACKEND_IMAGE $FRONTEND_IMAGE $FRONTEND_PORT' < deploy/docker-compose.gitlab.yml > /tmp/deploy/docker-compose.yml
+    - envsubst '$BACKEND_IMAGE $FRONTEND_IMAGE $ADMIN_IMAGE $FRONTEND_PORT $ADMIN_PORT' < deploy/docker-compose.gitlab.yml > /tmp/deploy/docker-compose.yml
     # Build an .env file from CI/CD variables (defaults mirror docker-compose template)
     - |
       cat > /tmp/deploy/.env <<EOF
@@ -245,6 +247,7 @@ deploy:production:
       VITE_API_URL=${VITE_API_URL:-https://api-word-ladder.meghrazchi.com}
       VITE_API_BASE=${VITE_API_BASE:-${VITE_API_URL:-https://api-word-ladder.meghrazchi.com}/api}
       VITE_API_KEY=${VITE_API_KEY:-}
+      ADMIN_PORT=${ADMIN_PORT:-8081}
       EOF
     - ssh -o BatchMode=yes deploy "mkdir -p ${DEPLOY_PATH}"
     - scp -o IdentitiesOnly=yes -o BatchMode=yes /tmp/deploy/docker-compose.yml deploy:${DEPLOY_PATH}/docker-compose.yml
