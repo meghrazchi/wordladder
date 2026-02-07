@@ -74,9 +74,9 @@ backend:docker:
   image: docker:27.0.3
   needs:
     - backend:test
-  privileged: true
   services:
-    - docker:27.0.3-dind
+    - name: docker:27.0.3-dind
+      privileged: true
   variables:
     DOCKER_DRIVER: overlay2
     DOCKER_TLS_CERTDIR: ""
@@ -103,9 +103,9 @@ frontend:docker:
   needs:
     - backend:test
     - frontend:test
-  privileged: true
   services:
-    - docker:27.0.3-dind
+    - name: docker:27.0.3-dind
+      privileged: true
   variables:
     DOCKER_DRIVER: overlay2
     DOCKER_TLS_CERTDIR: ""
@@ -132,9 +132,9 @@ admin:docker:
   image: docker:27.0.3
   needs:
     - frontend:test
-  privileged: true
   services:
-    - docker:27.0.3-dind
+    - name: docker:27.0.3-dind
+      privileged: true
   variables:
     DOCKER_DRIVER: overlay2
     DOCKER_TLS_CERTDIR: ""
