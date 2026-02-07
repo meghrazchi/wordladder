@@ -5,7 +5,7 @@ import {
   Typography,
   Container,
   Paper,
-  Grid,
+  Box,
   TextField,
   Button,
   Stack,
@@ -175,23 +175,27 @@ export default function App() {
           </Paper>
         ) : (
           <Stack spacing={3}>
-            <Grid container spacing={2}>
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 2,
+                gridTemplateColumns: { xs: 'repeat(1, 1fr)', sm: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' },
+              }}
+            >
               {[
                 { title: 'Users', value: statsQuery.data?.userCount ?? 0 },
                 { title: 'Active users', value: statsQuery.data?.activeUsers ?? 0 },
                 { title: 'Vocab items', value: statsQuery.data?.vocabCount ?? 0 },
                 { title: 'Reviews', value: statsQuery.data?.reviewCount ?? 0 },
               ].map((card) => (
-                <Grid item xs={12} sm={6} md={3} key={card.title}>
-                  <Card>
-                    <CardContent>
-                      <Typography variant="overline">{card.title}</Typography>
-                      <Typography variant="h4">{card.value}</Typography>
-                    </CardContent>
-                  </Card>
-                </Grid>
+                <Card key={card.title}>
+                  <CardContent>
+                    <Typography variant="overline">{card.title}</Typography>
+                    <Typography variant="h4">{card.value}</Typography>
+                  </CardContent>
+                </Card>
               ))}
-            </Grid>
+            </Box>
 
             <Paper sx={{ p: 2 }}>
               <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1}>
@@ -263,23 +267,30 @@ export default function App() {
                 </IconButton>
               </Stack>
               <Divider />
-              <Grid container spacing={1} mt={1}>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gap: 1,
+                  mt: 1,
+                  gridTemplateColumns: { xs: 'repeat(1, 1fr)', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)' },
+                }}
+              >
                 {vocabQuery.data?.items.map((v) => (
-                  <Grid item xs={12} sm={6} md={4} key={v.id}>
-                    <Card variant="outlined">
-                      <CardContent>
-                        <Typography variant="subtitle1">{v.word}</Typography>
-                        <Typography variant="body2" color="text.secondary">
-                          {v.languageCode} · rank {v.rank} · level {v.level}
-                        </Typography>
-                      </CardContent>
-                      <CardActions>
-                        <Button size="small" disabled>Edit (coming soon)</Button>
-                      </CardActions>
-                    </Card>
-                  </Grid>
+                  <Card key={v.id} variant="outlined">
+                    <CardContent>
+                      <Typography variant="subtitle1">{v.word}</Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {v.languageCode} · rank {v.rank} · level {v.level}
+                      </Typography>
+                    </CardContent>
+                    <CardActions>
+                      <Button size="small" disabled>
+                        Edit (coming soon)
+                      </Button>
+                    </CardActions>
+                  </Card>
                 ))}
-              </Grid>
+              </Box>
             </Paper>
           </Stack>
         )}
