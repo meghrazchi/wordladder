@@ -74,14 +74,10 @@ backend:docker:
   image: docker:27.0.3
   needs:
     - backend:test
-  variables:
-    DOCKER_TLS_CERTDIR: ""
-    DOCKER_HOST: "tcp://docker:2375"
   services:
     - name: docker:27.0.3-dind
       command: ["--tls=false"]
       privileged: true
-  privileged: true
   variables:
     DOCKER_DRIVER: overlay2
   script:
@@ -106,14 +102,10 @@ frontend:docker:
   needs:
     - backend:test
     - frontend:test
-  variables:
-    DOCKER_TLS_CERTDIR: ""
-    DOCKER_HOST: "tcp://docker:2375"
   services:
     - name: docker:27.0.3-dind
       command: ["--tls=false"]
       privileged: true
-  privileged: true
   variables:
     DOCKER_DRIVER: overlay2
   script:
@@ -138,14 +130,10 @@ admin:docker:
   image: docker:27.0.3
   needs:
     - frontend:test
-  variables:
-    DOCKER_TLS_CERTDIR: ""
-    DOCKER_HOST: "tcp://docker:2375"
   services:
     - name: docker:27.0.3-dind
       command: ["--tls=false"]
       privileged: true
-  privileged: true
   variables:
     DOCKER_DRIVER: overlay2
   script:
