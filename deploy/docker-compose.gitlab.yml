@@ -55,7 +55,7 @@ services:
     environment:
       VITE_API_BASE: ${VITE_API_BASE:-https://api-word-ladder.meghrazchi.com/api}
     ports:
-      - "${ADMIN_PORT:-8081}:80"
+      - "${ADMIN_PORT:-8082}:80"
 
 volumes:
   db-data:

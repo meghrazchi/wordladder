@@ -224,7 +224,7 @@ deploy:production:
     - export FRONTEND_IMAGE="${FRONTEND_IMAGE_NAME}:${CI_COMMIT_SHA}"
     - export ADMIN_IMAGE="${ADMIN_IMAGE_NAME}:${CI_COMMIT_SHA}"
     - export FRONTEND_PORT="${FRONTEND_PORT:-8080}"
-    - export ADMIN_PORT="${ADMIN_PORT:-8081}"
+    - export ADMIN_PORT="${ADMIN_PORT:-8082}"
     - mkdir -p /tmp/deploy
     # Render compose with only image tags substituted so other variables remain dynamic
     - envsubst '$BACKEND_IMAGE $FRONTEND_IMAGE $ADMIN_IMAGE $FRONTEND_PORT $ADMIN_PORT' < deploy/docker-compose.gitlab.yml > /tmp/deploy/docker-compose.yml
