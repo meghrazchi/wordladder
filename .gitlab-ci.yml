@@ -237,6 +237,8 @@ deploy:production:
       DATABASE_URL=${DATABASE_URL:-postgresql://postgres:postgres@db:5432/wort_ladder?schema=public}
       PORT=${PORT:-4000}
       API_KEY=${API_KEY:-local-dev-key}
+      JWT_SECRET=${JWT_SECRET:-dev-secret}
+      JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET:-dev-refresh-secret}
       SMTP_HOST=${SMTP_HOST:-}
       SMTP_PORT=${SMTP_PORT:-587}
       SMTP_USER=${SMTP_USER:-}
