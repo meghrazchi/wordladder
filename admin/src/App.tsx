@@ -182,7 +182,7 @@ export default function App() {
                 { title: 'Vocab items', value: statsQuery.data?.vocabCount ?? 0 },
                 { title: 'Reviews', value: statsQuery.data?.reviewCount ?? 0 },
               ].map((card) => (
-                <Grid item xs={12} sm={6} md={3} key={card.title}>
+                <Grid xs={12} sm={6} md={3} key={card.title}>
                   <Card>
                     <CardContent>
                       <Typography variant="overline">{card.title}</Typography>
@@ -265,7 +265,7 @@ export default function App() {
               <Divider />
               <Grid container spacing={1} mt={1}>
                 {vocabQuery.data?.items.map((v) => (
-                  <Grid item xs={12} sm={6} md={4} key={v.id}>
+                  <Grid xs={12} sm={6} md={4} key={v.id}>
                     <Card variant="outlined">
                       <CardContent>
                         <Typography variant="subtitle1">{v.word}</Typography>
