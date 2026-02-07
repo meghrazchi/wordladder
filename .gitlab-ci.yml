@@ -74,11 +74,13 @@ backend:docker:
   image: docker:27.0.3
   needs:
     - backend:test
+  privileged: true
   services:
-    - name: docker:27.0.3-dind
-      command: ["--tls=false"]
+    - docker:27.0.3-dind
   variables:
     DOCKER_DRIVER: overlay2
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_HOST: "tcp://docker:2375"
   script:
     - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
     - docker buildx create --use --name ci-builder || docker buildx use ci-builder
@@ -101,11 +103,13 @@ frontend:docker:
   needs:
     - backend:test
     - frontend:test
+  privileged: true
   services:
-    - name: docker:27.0.3-dind
-      command: ["--tls=false"]
+    - docker:27.0.3-dind
   variables:
     DOCKER_DRIVER: overlay2
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_HOST: "tcp://docker:2375"
   script:
     - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
     - docker buildx create --use --name ci-builder || docker buildx use ci-builder
@@ -128,11 +132,13 @@ admin:docker:
   image: docker:27.0.3
   needs:
     - frontend:test
+  privileged: true
   services:
-    - name: docker:27.0.3-dind
-      command: ["--tls=false"]
+    - docker:27.0.3-dind
   variables:
     DOCKER_DRIVER: overlay2
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_HOST: "tcp://docker:2375"
   script:
     - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
     - docker buildx create --use --name ci-builder || docker buildx use ci-builder
