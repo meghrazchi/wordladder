@@ -24,7 +24,15 @@ export function register(payload: RegisterPayload) {
 }
 
 export function verifyEmail(token: string) {
-  return apiFetch<{ message: string }>('/api/auth/verify', { method: 'POST', body: { token } })
+  return apiFetch<{
+    message: string
+    accessToken?: string
+    refreshToken?: string
+    userId?: string
+    firstName?: string | null
+    lastName?: string | null
+    name?: string | null
+  }>('/api/auth/verify', { method: 'POST', body: { token } })
 }
 
 export function forgotPassword(email: string) {

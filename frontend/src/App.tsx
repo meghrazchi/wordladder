@@ -153,14 +153,30 @@ function App() {
           .then((res) => {
             setVerifyMessage(res.message ?? 'Email verified.')
             setVerifyError(null)
+            if (res.accessToken && res.refreshToken) {
+              setTokens(res.accessToken, res.refreshToken)
+            }
+            if (res.userId) {
+              setUserId(res.userId)
+            }
+            if (res.firstName || res.lastName) {
+              setNameParts(res.firstName ?? undefined, res.lastName ?? undefined)
+            }
+            if (res.name) {
+              setUsername(res.name)
+            } else if (res.firstName || res.lastName) {
+              setUsername([res.firstName, res.lastName].filter(Boolean).join(' ') || 'User')
+            }
+            setToast({ open: true, message: res.message ?? tt('emailVerified'), severity: 'success' })
             // redirect to home after brief delay
             setTimeout(() => {
               window.history.replaceState({}, '', '/')
-            }, 1200)
+            }, 1500)
           })
           .catch((error: unknown) => {
             setVerifyError(extractError(error))
             setVerifyMessage(null)
+            setToast({ open: true, message: extractError(error), severity: 'error' })
             // still redirect after showing error briefly
             setTimeout(() => {
               window.history.replaceState({}, '', '/')
@@ -927,12 +943,14 @@ function App() {
                 value={authFields.firstName}
                 onChange={(e) => setAuthFields((s) => ({ ...s, firstName: e.target.value }))}
                 required
+                autoComplete="given-name"
               />
               <TextField
                 label={tt('lastName')}
                 value={authFields.lastName}
                 onChange={(e) => setAuthFields((s) => ({ ...s, lastName: e.target.value }))}
                 required
+                autoComplete="family-name"
               />
               <FormControl fullWidth>
                 <InputLabel id="register-level-label">{tt('level')}</InputLabel>
@@ -959,6 +977,7 @@ function App() {
                 value={authFields.email}
                 onChange={(e) => setAuthFields((s) => ({ ...s, email: e.target.value }))}
                 required
+                autoComplete={authTab === 'login' ? 'username' : 'email'}
               />
               <TextField
                 label={tt('password')}
@@ -966,6 +985,7 @@ function App() {
                 value={authFields.password}
                 onChange={(e) => setAuthFields((s) => ({ ...s, password: e.target.value }))}
                 required
+                autoComplete={authTab === 'login' ? 'current-password' : 'new-password'}
                 helperText={
                   authTab === 'login' ? tt('passwordHelperLogin') : tt('passwordHelperRegister')
                 }

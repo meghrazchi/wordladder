@@ -135,23 +135,54 @@ export class AuthService {
   async verify(dto: VerifyEmailDto) {
     const record = await this.prisma.emailVerification.findUnique({
       where: { token: dto.token },
+      include: { user: true },
     });
     if (!record) throw new BadRequestException('Invalid token');
-    if (record.usedAt) throw new BadRequestException('Token already used');
     if (record.expiresAt < new Date()) throw new BadRequestException('Token expired');
 
-    await this.prisma.$transaction([
-      this.prisma.user.update({
-        where: { id: record.userId },
-        data: { status: UserStatus.ACTIVE, registeredAt: new Date() },
-      }),
-      this.prisma.emailVerification.update({
-        where: { token: dto.token },
-        data: { usedAt: new Date() },
-      }),
-    ]);
+    const user = record.user;
+    if (!user) throw new BadRequestException('Invalid token');
 
-    return { message: 'Email verified. You can now log in.' };
+    const alreadyUsed = !!record.usedAt;
+
+    if (!alreadyUsed) {
+      await this.prisma.$transaction([
+        this.prisma.user.update({
+          where: { id: record.userId },
+          data: { status: UserStatus.ACTIVE, registeredAt: new Date() },
+        }),
+        this.prisma.emailVerification.update({
+          where: { token: dto.token },
+          data: { usedAt: new Date() },
+        }),
+      ]);
+    }
+
+    const payload = {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      name: user.name,
+    };
+    const accessToken = await this.signAccessToken(payload);
+    const refreshToken = await this.createRefreshToken(user.id);
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date(), status: UserStatus.ACTIVE },
+    });
+
+    return {
+      message: alreadyUsed ? 'Email already verified. Logged in.' : 'Email verified. You are now logged in.',
+      accessToken,
+      refreshToken,
+      userId: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      name: user.name,
+    };
   }
 
   async login(dto: LoginDto) {
