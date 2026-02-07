@@ -86,4 +86,5 @@ export const de = {
   playWord: 'Wort anhören',
   playExample: 'Beispielsatz anhören',
   ttsNotSupported: 'Text-to-Speech ist auf diesem Gerät nicht verfügbar.',
+  emailVerified: 'E-Mail verifiziert.',
 }

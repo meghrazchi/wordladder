@@ -119,6 +119,20 @@ frontend:docker:
   rules:
     - if: $CI_COMMIT_BRANCH
 
+# Build admin SPA (no image yet, just ensure it compiles)
+admin:build:
+  stage: build
+  image: node:${NODE_VERSION}-alpine
+  needs:
+    - frontend:test
+  before_script:
+    - cd admin
+    - npm ci
+  script:
+    - npm run build
+  rules:
+    - if: $CI_COMMIT_BRANCH
+
 # Deploy to a remote Docker host via SSH using docker compose.
 # Requires CI/CD variables:
 #   DEPLOY_SSH_HOST, DEPLOY_SSH_USER, DEPLOY_SSH_KEY (private key), optional DEPLOY_SSH_PORT (default 22)
@@ -184,6 +198,8 @@ deploy:production:
       SENDMAIL_PATH=${SENDMAIL_PATH:-}
       APP_ORIGIN=${APP_ORIGIN:-https://web-word-ladder.meghrazchi.com}
       VITE_API_URL=${VITE_API_URL:-https://api-word-ladder.meghrazchi.com}
+      VITE_API_BASE=${VITE_API_BASE:-${VITE_API_URL:-https://api-word-ladder.meghrazchi.com}/api}
+      VITE_API_KEY=${VITE_API_KEY:-}
       EOF
     - ssh -o BatchMode=yes deploy "mkdir -p ${DEPLOY_PATH}"
     - scp -o IdentitiesOnly=yes -o BatchMode=yes /tmp/deploy/docker-compose.yml deploy:${DEPLOY_PATH}/docker-compose.yml

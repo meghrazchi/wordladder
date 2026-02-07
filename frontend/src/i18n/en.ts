@@ -89,4 +89,5 @@ export const en = {
   playWord: 'Play word audio',
   playExample: 'Play example audio',
   ttsNotSupported: 'Text-to-speech not available on this device.',
+  emailVerified: 'Email verified.',
 }

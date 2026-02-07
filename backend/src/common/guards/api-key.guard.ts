@@ -24,6 +24,12 @@ export class ApiKeyGuard implements CanActivate {
       return true;
     }
 
+    // If a bearer token is present, defer to JWT guard and skip API key
+    const authHeader = context.switchToHttp().getRequest().headers['authorization'] as string | undefined;
+    if (authHeader?.toLowerCase().startsWith('bearer ')) {
+      return true;
+    }
+
     const requiredKey = this.configService.get<string>('API_KEY');
     if (!requiredKey) {
       return true;

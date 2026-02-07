@@ -86,4 +86,5 @@ export const fa = {
   playWord: 'پخش کلمه',
   playExample: 'پخش جمله نمونه',
   ttsNotSupported: 'امکان تبدیل متن به گفتار روی این دستگاه نیست.',
+  emailVerified: 'ایمیل تایید شد.',
 }

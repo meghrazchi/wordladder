@@ -41,6 +41,7 @@ async function bootstrap() {
     .setTitle('Wort Ladder API')
     .setDescription('NestJS + Fastify stack with Prisma & Postgres')
     .setVersion('1.0.0')
+    .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' })
     .addApiKey({ type: 'apiKey', name: 'x-api-key', in: 'header' }, 'x-api-key')
     .build();
 
