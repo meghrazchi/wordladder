@@ -43,6 +43,18 @@ frontend:test:
   rules:
     - if: $CI_COMMIT_BRANCH
 
+# Admin unit tests
+admin:test:
+  stage: test
+  image: node:${NODE_VERSION}-alpine
+  before_script:
+    - cd admin
+    - npm ci
+  script:
+    - npm test
+  rules:
+    - if: $CI_COMMIT_BRANCH
+
 # Security checks
 security:backend-audit:
   stage: security
@@ -62,6 +74,18 @@ security:frontend-audit:
   needs: [frontend:test]
   before_script:
     - cd frontend
+    - npm ci
+  script:
+    - npm audit --production --audit-level=high
+  rules:
+    - if: $CI_COMMIT_BRANCH
+
+security:admin-audit:
+  stage: security
+  image: node:${NODE_VERSION}-alpine
+  needs: [admin:test]
+  before_script:
+    - cd admin
     - npm ci
   script:
     - npm audit --production --audit-level=high
@@ -130,6 +154,7 @@ admin:docker:
   image: docker:27.0.3
   needs:
     - frontend:test
+    - admin:test
   services:
     - docker:27.0.3-dind
   variables:
