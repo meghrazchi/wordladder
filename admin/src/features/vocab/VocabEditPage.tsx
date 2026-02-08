@@ -1,4 +1,3 @@
-import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/fetcher';
 import { Button, Card, CardContent, MenuItem, Stack, TextField, Typography } from '@mui/material';

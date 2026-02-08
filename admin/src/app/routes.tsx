@@ -1,3 +1,4 @@
+import React, { ReactElement } from 'react';
 import StatsPage from '../features/stats/StatsPage';
 import UsersPage from '../features/users/UsersPage';
 import VocabPage from '../features/vocab/VocabPage';
@@ -9,7 +10,7 @@ import SettingsPage from '../features/settings/SettingsPage';
 
 export type ViewKey = 'stats' | 'users' | 'vocab' | 'vocabEdit' | 'vocabAdd' | 'vocabSets' | 'vocabSetEdit' | 'settings';
 
-export const routes: Record<ViewKey, { label: string; component: JSX.Element }> = {
+export const routes: Record<ViewKey, { label: string; component: ReactElement }> = {
   stats: { label: 'Overview', component: <StatsPage /> },
   users: { label: 'Users', component: <UsersPage /> },
   vocab: { label: 'Vocabulary', component: <VocabPage /> },
