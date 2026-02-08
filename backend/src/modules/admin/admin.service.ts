@@ -14,13 +14,145 @@ export class AdminService {
   ) {}
 
   async stats() {
-    const [userCount, activeUsers, vocabCount, reviewCount] = await Promise.all([
-      this.prisma.user.count(),
+    const now = new Date();
+    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
+    const [
+      totalUsers,
+      activeUsers,
+      pendingUsers,
+      disabledUsers,
+      adminUsers,
+      signups7d,
+      signups30d,
+      signupsMonthCount,
+      vocabTotal,
+      vocabNew7d,
+      vocabByLang,
+      reviews24h,
+      reviews7d,
+      passes7d,
+      activeReviewers24h,
+      verificationsSent7d,
+      verificationsVerified7d,
+      verificationsPending,
+      setTotals,
+      setItemsTop,
+    ] = await Promise.all([
+      this.prisma.user.count({ where: { role: UserRole.USER, status: UserStatus.ACTIVE } }),
       this.prisma.user.count({ where: { status: UserStatus.ACTIVE } }),
+      this.prisma.user.count({ where: { status: UserStatus.PENDING_VERIFICATION } }),
+      this.prisma.user.count({ where: { status: UserStatus.DISABLED } }),
+      this.prisma.user.count({ where: { role: UserRole.ADMIN } }),
+      this.prisma.$queryRaw<
+        { date: string; count: bigint }[]
+      >`SELECT to_char(("registeredAt" AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') as date, count(*)::bigint
+        FROM "User"
+        WHERE "registeredAt" >= now() - interval '7 days' AND status = 'ACTIVE' AND role = 'USER'
+        GROUP BY 1 ORDER BY 1`,
+      this.prisma.$queryRaw<
+        { date: string; count: bigint }[]
+      >`SELECT to_char(("registeredAt" AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') as date, count(*)::bigint
+        FROM "User"
+        WHERE "registeredAt" >= now() - interval '30 days' AND status = 'ACTIVE' AND role = 'USER'
+        GROUP BY 1 ORDER BY 1`,
+      this.prisma.user.count({
+        where: {
+          status: UserStatus.ACTIVE,
+          role: UserRole.USER,
+          registeredAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
+        },
+      }),
       this.prisma.vocabulary.count(),
-      this.prisma.vocabularyProgress.count(),
+      this.prisma.vocabulary.count({ where: { createdAt: { gte: sevenDaysAgo } } }),
+      this.prisma.vocabulary.groupBy({
+        by: ['languageCode'],
+        _count: { _all: true },
+      }),
+      this.prisma.vocabularyProgress.count({
+        where: { updatedAt: { gte: oneDayAgo }, reviewOutcome: { not: null } },
+      }),
+      this.prisma.vocabularyProgress.count({
+        where: { updatedAt: { gte: sevenDaysAgo }, reviewOutcome: { not: null } },
+      }),
+      this.prisma.vocabularyProgress.count({
+        where: { updatedAt: { gte: sevenDaysAgo }, reviewOutcome: 'PASS' },
+      }),
+      this.prisma.vocabularyProgress.aggregate({
+        _count: { userId: true },
+        where: { updatedAt: { gte: oneDayAgo }, userId: { not: null } },
+      }),
+      this.prisma.emailVerification.count({
+        where: { createdAt: { gte: sevenDaysAgo } },
+      }),
+      this.prisma.emailVerification.count({
+        where: { usedAt: { gte: sevenDaysAgo } },
+      }),
+      this.prisma.emailVerification.count({
+        where: { usedAt: null, expiresAt: { gt: now } },
+      }),
+      this.prisma.vocabularySet.count(),
+      this.prisma.$queryRaw<{ setId: string; name: string; items: bigint }[]>`
+        SELECT s.id as "setId", s.name, count(si.*)::bigint as items
+        FROM "VocabularySet" s
+        LEFT JOIN "VocabularySetItem" si ON si."setId" = s.id
+        GROUP BY s.id, s.name
+        ORDER BY items DESC
+        LIMIT 5
+      `,
     ]);
-    return { userCount, activeUsers, vocabCount, reviewCount };
+
+    const reviewSuccessRate7d = reviews7d > 0 ? Number(passes7d) / Number(reviews7d) : null;
+    const signups7dNormalized = signups7d.map((r) => ({ date: r.date, count: Number(r.count) }));
+    const signups30dNormalized = signups30d.map((r) => ({ date: r.date, count: Number(r.count) }));
+    const signups7dCount = signups7dNormalized.reduce((sum, r) => sum + r.count, 0);
+    const signups30dCount = signups30dNormalized.reduce((sum, r) => sum + r.count, 0);
+    const vocabByLangNormalized = vocabByLang.map((r) => ({
+      languageCode: r.languageCode,
+      count: r._count._all,
+    }));
+    const setItemsTopNormalized = setItemsTop.map((r) => ({
+      setId: r.setId,
+      name: r.name,
+      items: Number(r.items),
+    }));
+
+    return {
+      users: {
+        total: totalUsers,
+        active: activeUsers,
+        pendingVerification: pendingUsers,
+        disabled: disabledUsers,
+        admins: adminUsers,
+        signups7dCount: signups7dCount,
+        signups30dCount: signups30dCount,
+        signups7d: signups7dNormalized,
+        signups30d: signups30dNormalized,
+        signupsMonthly: [{ month: 'last-30d', count: signupsMonthCount }],
+      },
+      vocabulary: {
+        total: vocabTotal,
+        new7d: vocabNew7d,
+        byLanguage: vocabByLangNormalized,
+      },
+      reviews: {
+        last24h: reviews24h,
+        last7d: reviews7d,
+        successRate7d: reviewSuccessRate7d,
+        activeReviewers24h: Number(activeReviewers24h._count.userId ?? 0),
+      },
+      verifications: {
+        sent7d: verificationsSent7d,
+        verified7d: verificationsVerified7d,
+        pending: verificationsPending,
+      },
+      sets: {
+        total: setTotals,
+        topByItems: setItemsTopNormalized,
+      },
+      generatedAt: now.toISOString(),
+    };
   }
 
   async listUsers(skip = 0, take = 20) {
@@ -73,8 +205,24 @@ export class AdminService {
     return { message: 'Verification email resent' };
   }
 
-  async listVocabulary(skip = 0, take = 50, languageCode?: string) {
-    const where = languageCode ? { languageCode } : undefined;
+  async deleteUser(id: string) {
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user) throw new BadRequestException('User not found');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.emailVerification.deleteMany({ where: { userId: id } });
+      await tx.passwordReset.deleteMany({ where: { userId: id } }).catch(() => null);
+      await tx.user.delete({ where: { id } });
+    });
+    return { message: 'User deleted' };
+  }
+
+  async listVocabulary(skip = 0, take = 50, languageCode?: string, level?: string, setId?: string) {
+    const where: any = {};
+    if (languageCode) where.languageCode = languageCode;
+    if (level) where.level = level as any;
+    if (setId) {
+      where.setItems = { some: { setId } };
+    }
     const [items, total] = await Promise.all([
       this.prisma.vocabulary.findMany({
         where,
@@ -87,6 +235,8 @@ export class AdminService {
           level: true,
           languageCode: true,
           rank: true,
+          example: true,
+          notes: true,
           createdAt: true,
           updatedAt: true,
         },
@@ -97,21 +247,136 @@ export class AdminService {
   }
 
   async upsertVocabulary(id: string | null, data: any) {
-    const { word, level, languageCode, rank } = data;
+    const { word, level, languageCode, rank, example, notes, lemma, pos, grammar } = data;
     if (!word || !level || !languageCode || rank === undefined) {
       throw new BadRequestException('word, level, languageCode and rank are required');
     }
     if (id) {
       return this.prisma.vocabulary.update({
         where: { id },
-        data,
+        data: { word, level, languageCode, rank, example, notes, lemma, pos, grammar },
       });
     }
-    return this.prisma.vocabulary.create({ data });
+    return this.prisma.vocabulary.create({
+      data: { word, level, languageCode, rank, example, notes, lemma, pos, grammar },
+    });
   }
 
   async deleteVocabulary(id: string) {
     await this.prisma.vocabulary.delete({ where: { id } });
     return { message: 'Deleted' };
+  }
+
+  async getVocabulary(id: string) {
+    return this.prisma.vocabulary.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        languageCode: true,
+        word: true,
+        lemma: true,
+        rank: true,
+        level: true,
+        pos: true,
+        grammar: true,
+        example: true,
+        notes: true,
+      },
+    });
+  }
+
+  async listVocabSets(skip = 0, take = 20) {
+    const [items, total] = await Promise.all([
+      this.prisma.vocabularySet.findMany({
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          languageCode: true,
+          levelHint: true,
+          createdAt: true,
+          updatedAt: true,
+          _count: { select: { items: true } },
+        },
+      }),
+      this.prisma.vocabularySet.count(),
+    ]);
+    return { total, items };
+  }
+
+  async createOrUpdateSet(data: { id?: string; name: string; slug?: string; languageCode: string; description?: string; levelHint?: any }) {
+    const slug = data.slug ?? data.name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/gi, '');
+    if (data.id) {
+      return this.prisma.vocabularySet.update({
+        where: { id: data.id },
+        data: { name: data.name, slug, languageCode: data.languageCode, description: data.description, levelHint: data.levelHint },
+      });
+    }
+    return this.prisma.vocabularySet.create({
+      data: { name: data.name, slug, languageCode: data.languageCode, description: data.description, levelHint: data.levelHint },
+    });
+  }
+
+  async deleteSet(id: string) {
+    await this.prisma.vocabularySet.delete({ where: { id } });
+    return { message: 'Deleted' };
+  }
+
+  async getSet(id: string) {
+    return this.prisma.vocabularySet.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        languageCode: true,
+        description: true,
+        levelHint: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+  }
+
+  async listSetItems(setId: string, skip = 0, take = 50) {
+    const [items, total] = await Promise.all([
+      this.prisma.vocabularySetItem.findMany({
+        where: { setId },
+        orderBy: { position: 'asc' },
+        skip,
+        take,
+        select: {
+          id: true,
+          position: true,
+          vocabulary: {
+            select: {
+              id: true,
+              word: true,
+              languageCode: true,
+              rank: true,
+              level: true,
+            },
+          },
+        },
+      }),
+      this.prisma.vocabularySetItem.count({ where: { setId } }),
+    ]);
+    return { total, items };
+  }
+
+  async addItemToSet(setId: string, vocabularyId: string, position?: number) {
+    return this.prisma.vocabularySetItem.create({
+      data: { setId, vocabularyId, position },
+    });
+  }
+
+  async removeItemFromSet(setId: string, vocabularyId: string) {
+    await this.prisma.vocabularySetItem.delete({
+      where: { setId_vocabularyId: { setId, vocabularyId } },
+    });
+    return { message: 'Removed' };
   }
 }

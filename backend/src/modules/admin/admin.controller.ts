@@ -45,15 +45,22 @@ export class AdminController {
     return this.admin.resendVerification(id);
   }
 
+  @Post('users/:id/delete')
+  deleteUser(@Param('id') id: string) {
+    return this.admin.deleteUser(id);
+  }
+
   @Get('vocabulary')
   vocab(
     @Query('page') page = 1,
     @Query('limit') limit = 50,
     @Query('languageCode') languageCode?: string,
+    @Query('level') level?: string,
+    @Query('setId') setId?: string,
   ) {
     const take = Math.min(Number(limit) || 50, 200);
     const skip = (Number(page) - 1) * take;
-    return this.admin.listVocabulary(skip, take, languageCode);
+    return this.admin.listVocabulary(skip, take, languageCode, level, setId);
   }
 
   @Post('vocabulary')
@@ -64,5 +71,53 @@ export class AdminController {
   @Post('vocabulary/:id/delete')
   delete(@Param('id') id: string) {
     return this.admin.deleteVocabulary(id);
+  }
+
+  @Get('vocabulary/:id')
+  getOne(@Param('id') id: string) {
+    return this.admin.getVocabulary(id);
+  }
+
+  @Get('vocab-sets')
+  listSets(@Query('page') page = 1, @Query('limit') limit = 20) {
+    const take = Math.min(Number(limit) || 20, 100);
+    const skip = (Number(page) - 1) * take;
+    return this.admin.listVocabSets(skip, take);
+  }
+
+  @Get('vocab-sets/:id/items')
+  setItems(
+    @Param('id') id: string,
+    @Query('page') page = 1,
+    @Query('limit') limit = 50,
+  ) {
+    const take = Math.min(Number(limit) || 50, 200);
+    const skip = (Number(page) - 1) * take;
+    return this.admin.listSetItems(id, skip, take);
+  }
+
+  @Get('vocab-sets/:id')
+  getSet(@Param('id') id: string) {
+    return this.admin.getSet(id);
+  }
+
+  @Post('vocab-sets')
+  upsertSet(@Body() body: any) {
+    return this.admin.createOrUpdateSet(body);
+  }
+
+  @Post('vocab-sets/:id/delete')
+  deleteSet(@Param('id') id: string) {
+    return this.admin.deleteSet(id);
+  }
+
+  @Post('vocab-sets/:id/items')
+  addItem(@Param('id') id: string, @Body() body: { vocabularyId: string; position?: number }) {
+    return this.admin.addItemToSet(id, body.vocabularyId, body.position);
+  }
+
+  @Post('vocab-sets/:id/items/:vocabId/delete')
+  removeItem(@Param('id') id: string, @Param('vocabId') vocabId: string) {
+    return this.admin.removeItemFromSet(id, vocabId);
   }
 }
