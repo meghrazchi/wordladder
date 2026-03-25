@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 
-FROM node:18-alpine AS deps
+FROM node:24.13.0-alpine AS deps
 WORKDIR /app
 ENV HUSKY=0
 COPY package*.json ./
 RUN npm ci
 
-FROM node:18-alpine AS build
+FROM node:24.13.0-alpine AS build
 WORKDIR /app
 ENV HUSKY=0
 ARG VITE_API_URL=http://localhost:4000
