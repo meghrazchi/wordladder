@@ -3,6 +3,7 @@ import { useCallback } from 'react'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import CloudOutlinedIcon from '@mui/icons-material/CloudOutlined'
 import HistoryEduIcon from '@mui/icons-material/HistoryEdu'
+import MenuIcon from '@mui/icons-material/Menu'
 import ReplayIcon from '@mui/icons-material/Replay'
 import ScheduleIcon from '@mui/icons-material/Schedule'
 import SwipeLeftIcon from '@mui/icons-material/SwipeLeft'
@@ -24,6 +25,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Drawer,
   Divider,
   Alert,
   FormControl,
@@ -39,9 +41,11 @@ import {
   Typography,
   Snackbar,
   IconButton,
+  useMediaQuery,
 } from '@mui/material'
 import Tabs from '@mui/material/Tabs'
 import Grid from '@mui/material/GridLegacy'
+import { useTheme } from '@mui/material/styles'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { getHealth } from './api/health'
@@ -85,6 +89,7 @@ function App() {
   const [stats, setStats] = useState<{ passed: number; retried: number; totalSeen: number }>()
   const [showRegistrationPrompt, setShowRegistrationPrompt] = useState(false)
   const [showAuthModal, setShowAuthModal] = useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login')
   const [authFields, setAuthFields] = useState({
     firstName: '',
@@ -112,6 +117,8 @@ function App() {
     severity: 'info',
   })
   const tt = (key: Parameters<typeof t>[1]) => t(language as any, key)
+  const theme = useTheme()
+  const isSmallScreen = useMediaQuery(theme.breakpoints.down('sm'))
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window
   const speak = useCallback(
     (text?: string, lang?: string) => {
@@ -278,6 +285,10 @@ function App() {
     document.documentElement.dir = getDirection(language)
   }, [language])
 
+  useEffect(() => {
+    if (!isSmallScreen) setMobileMenuOpen(false)
+  }, [isSmallScreen])
+
   const { data: settingsData, isFetching: settingsLoading } = useQuery<StudySettings>({
     queryKey: ['settings', userId],
     enabled: hydrated && !!userId && !userId.startsWith('g-'),
@@ -376,6 +387,25 @@ function App() {
 
   const displayName =
     [firstName, lastName].filter(Boolean).join(' ').trim() || username || tt('userChip')
+  const guestChipLabel =
+    !studyData?.isGuest || !userId || isSmallScreen ? tt('guestChip') : `${tt('guestChip')} (${userId})`
+  const wrappingTextSx = {
+    minWidth: 0,
+    overflowWrap: 'anywhere',
+    wordBreak: 'break-word',
+    hyphens: 'auto',
+  }
+  const headerChipSx = {
+    maxWidth: { xs: '100%', sm: 320 },
+    minWidth: 0,
+    '& .MuiChip-label': {
+      display: 'block',
+      maxWidth: '100%',
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+      whiteSpace: 'nowrap',
+    },
+  }
 
   const currentCard = deck[0]
   const handleLogout = () => {
@@ -453,15 +483,33 @@ function App() {
         <Box
           sx={{
             display: 'grid',
-            gridTemplateColumns: '1fr auto auto',
+            gridTemplateColumns: {
+              xs: 'minmax(0, 1fr) auto',
+              sm: 'minmax(0, 1fr) auto auto',
+            },
             alignItems: 'center',
             gap: 1,
           }}
         >
-          <Typography variant="h3" className="font-bold tracking-tight">
+          <Typography
+            variant={isSmallScreen ? 'h4' : 'h3'}
+            className="font-bold tracking-tight"
+            sx={{
+              ...wrappingTextSx,
+              gridColumn: { xs: '1 / -1', sm: 'auto' },
+            }}
+          >
             {currentCard.word}
           </Typography>
-          <Typography variant="body1" color="text.secondary" className="text-right">
+          <Typography
+            variant="body1"
+            color="text.secondary"
+            className="text-right"
+            sx={{
+              ...wrappingTextSx,
+              textAlign: { xs: 'left', sm: 'right' },
+            }}
+          >
             {currentCard.pronunciation ?? '—'}
           </Typography>
           <Tooltip title={tt('playWord')}>
@@ -475,16 +523,16 @@ function App() {
             </IconButton>
           </Tooltip>
         </Box>
-        <Typography variant="body1" color="text.secondary">
+        <Typography variant="body1" color="text.secondary" sx={wrappingTextSx}>
           {tt('lemma')}: <strong>{currentCard.lemma}</strong>
         </Typography>
         {currentCard.grammar && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="text.secondary" sx={wrappingTextSx}>
             {currentCard.grammar}
           </Typography>
         )}
         {currentCard.translation && (
-          <Typography variant="h5" className="font-semibold tracking-tight">
+          <Typography variant="h5" className="font-semibold tracking-tight" sx={wrappingTextSx}>
             {currentCard.translation}
           </Typography>
         )}
@@ -494,7 +542,7 @@ function App() {
               <Typography variant="subtitle2" color="text.secondary">
                 {tt('notes')}
               </Typography>
-              <Typography variant="body2" color="text.secondary" className="mt-1">
+              <Typography variant="body2" color="text.secondary" className="mt-1" sx={wrappingTextSx}>
                 {currentCard.notes}
               </Typography>
             </CardContent>
@@ -519,7 +567,7 @@ function App() {
                 </span>
               </Tooltip>
             </Stack>
-            <Typography variant="body1" className="mt-2 font-semibold text-white">
+            <Typography variant="body1" className="mt-2 font-semibold text-white" sx={wrappingTextSx}>
               {currentCard.example ?? tt('noExample')}
             </Typography>
           </CardContent>
@@ -584,61 +632,199 @@ function App() {
       </Box>
 
       <AppBar position="sticky" elevation={0}>
-        <Toolbar className="mx-auto w-full max-w-6xl">
-          <Avatar src="/word_ladder_logo.svg" alt="Wort Ladder" sx={{ width: 28, height: 28, mr: 1 }} />
-          <Typography variant="h6" className="font-bold tracking-tight" sx={{ flexGrow: 1 }}>
-            {tt('appTitle')}
-          </Typography>
-          {studyData?.isGuest ? (
-            <Stack direction="row" spacing={1} alignItems="center">
-              <Chip size="small" label={userId ? `${tt('guestChip')} (${userId})` : tt('guestChip')} />
-              <Button color="inherit" onClick={() => setShowAuthModal(true)}>
-                {tt('loginRegister')}
-              </Button>
-            </Stack>
-          ) : (
-            <Stack direction="row" spacing={1} alignItems="center">
-              <Chip size="small" label={displayName} />
-              <Button
+        {isSmallScreen ? (
+          <>
+            <Toolbar
+              className="mx-auto w-full max-w-6xl"
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1,
+                py: 1,
+              }}
+            >
+              <Avatar src="/word_ladder_logo.svg" alt="Wort Ladder" sx={{ width: 28, height: 28 }} />
+              <Typography variant="h6" className="font-bold tracking-tight" sx={{ flexGrow: 1, minWidth: 0 }}>
+                {tt('appTitle')}
+              </Typography>
+              <IconButton
                 color="inherit"
-                onClick={handleLogout}
+                aria-label="Open navigation menu"
+                onClick={() => setMobileMenuOpen(true)}
+                edge="end"
               >
-                {tt('logout')}
-              </Button>
+                <MenuIcon />
+              </IconButton>
+            </Toolbar>
+            <Drawer anchor="right" open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)}>
+              <Box
+                sx={{
+                  width: 'min(82vw, 320px)',
+                  minHeight: '100%',
+                  px: 2,
+                  py: 2.5,
+                  background:
+                    'linear-gradient(160deg, rgba(12, 20, 36, 0.98), rgba(8, 15, 28, 0.98))',
+                }}
+              >
+                <Stack spacing={2}>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <Avatar src="/word_ladder_logo.svg" alt="Wort Ladder" sx={{ width: 28, height: 28 }} />
+                    <Typography variant="h6" className="font-bold tracking-tight">
+                      {tt('appTitle')}
+                    </Typography>
+                  </Stack>
+                  <Divider light />
+                  {studyData?.isGuest ? (
+                    <Stack spacing={1.25}>
+                      <Chip size="small" label={guestChipLabel} sx={headerChipSx} />
+                      <Button
+                        color="inherit"
+                        variant="outlined"
+                        onClick={() => {
+                          setMobileMenuOpen(false)
+                          setShowAuthModal(true)
+                        }}
+                      >
+                        {tt('loginRegister')}
+                      </Button>
+                    </Stack>
+                  ) : (
+                    <Stack spacing={1.25}>
+                      <Chip size="small" label={displayName} sx={headerChipSx} />
+                      <Button
+                        color="inherit"
+                        variant="outlined"
+                        onClick={() => {
+                          setMobileMenuOpen(false)
+                          handleLogout()
+                        }}
+                      >
+                        {tt('logout')}
+                      </Button>
+                    </Stack>
+                  )}
+                  <FormControl size="small" fullWidth>
+                    <InputLabel id="lang-select-label">{tt('language')}</InputLabel>
+                    <Select
+                      labelId="lang-select-label"
+                      label={tt('language')}
+                      value={language}
+                      onChange={(event) => setLanguage(event.target.value as any)}
+                    >
+                      {availableLanguages.map((lang) => (
+                        <MenuItem key={lang.code} value={lang.code}>
+                          {lang.label}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                  <FormControl size="small" fullWidth>
+                    <InputLabel id="learning-lang-select-label">{tt('learningLanguage')}</InputLabel>
+                    <Select
+                      labelId="learning-lang-select-label"
+                      label={tt('learningLanguage')}
+                      value={learningLang}
+                      onChange={(event) => setLearningLang(event.target.value as any)}
+                    >
+                      {availableLanguages.map((lang) => (
+                        <MenuItem key={lang.code} value={lang.code}>
+                          {lang.label}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                  <Box sx={{ display: 'flex', justifyContent: 'flex-start' }}>
+                    {statusChip}
+                  </Box>
+                </Stack>
+              </Box>
+            </Drawer>
+          </>
+        ) : (
+          <Toolbar
+            className="mx-auto w-full max-w-6xl"
+            sx={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 1.5,
+              py: 1,
+            }}
+          >
+            <Stack
+              direction="row"
+              spacing={1}
+              alignItems="center"
+              sx={{ flex: '1 1 auto', minWidth: 0, width: { lg: 'auto' } }}
+            >
+              <Avatar src="/word_ladder_logo.svg" alt="Wort Ladder" sx={{ width: 28, height: 28 }} />
+              <Typography variant="h6" className="font-bold tracking-tight" sx={{ flexGrow: 1, minWidth: 0 }}>
+                {tt('appTitle')}
+              </Typography>
             </Stack>
-          )}
-          <FormControl size="small" sx={{ minWidth: 130, mx: 2 }}>
-            <InputLabel id="lang-select-label">{tt('language')}</InputLabel>
-            <Select
-              labelId="lang-select-label"
-              label={tt('language')}
-              value={language}
-              onChange={(event) => setLanguage(event.target.value as any)}
+
+            <Stack
+              direction={{ sm: 'column', lg: 'row' }}
+              spacing={1}
+              alignItems={{ sm: 'stretch', lg: 'center' }}
+              sx={{ flex: '1 1 auto' }}
             >
-              {availableLanguages.map((lang) => (
-                <MenuItem key={lang.code} value={lang.code}>
-                  {lang.label}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          <FormControl size="small" sx={{ minWidth: 150, mr: 2 }}>
-            <InputLabel id="learning-lang-select-label">{tt('learningLanguage')}</InputLabel>
-            <Select
-              labelId="learning-lang-select-label"
-              label={tt('learningLanguage')}
-              value={learningLang}
-              onChange={(event) => setLearningLang(event.target.value as any)}
-            >
-              {availableLanguages.map((lang) => (
-                <MenuItem key={lang.code} value={lang.code}>
-                  {lang.label}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          {statusChip}
-        </Toolbar>
+              {studyData?.isGuest ? (
+                <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+                  <Chip size="small" label={guestChipLabel} sx={headerChipSx} />
+                  <Button color="inherit" onClick={() => setShowAuthModal(true)}>
+                    {tt('loginRegister')}
+                  </Button>
+                </Stack>
+              ) : (
+                <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+                  <Chip size="small" label={displayName} sx={headerChipSx} />
+                  <Button color="inherit" onClick={handleLogout}>
+                    {tt('logout')}
+                  </Button>
+                </Stack>
+              )}
+
+              <Stack direction="row" spacing={1} alignItems="center">
+                <FormControl size="small" sx={{ minWidth: 130 }}>
+                  <InputLabel id="lang-select-label">{tt('language')}</InputLabel>
+                  <Select
+                    labelId="lang-select-label"
+                    label={tt('language')}
+                    value={language}
+                    onChange={(event) => setLanguage(event.target.value as any)}
+                  >
+                    {availableLanguages.map((lang) => (
+                      <MenuItem key={lang.code} value={lang.code}>
+                        {lang.label}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+                <FormControl size="small" sx={{ minWidth: 150 }}>
+                  <InputLabel id="learning-lang-select-label">{tt('learningLanguage')}</InputLabel>
+                  <Select
+                    labelId="learning-lang-select-label"
+                    label={tt('learningLanguage')}
+                    value={learningLang}
+                    onChange={(event) => setLearningLang(event.target.value as any)}
+                  >
+                    {availableLanguages.map((lang) => (
+                      <MenuItem key={lang.code} value={lang.code}>
+                        {lang.label}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              </Stack>
+
+              <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+                {statusChip}
+              </Box>
+            </Stack>
+          </Toolbar>
+        )}
       </AppBar>
 
       <Container maxWidth="lg" className="py-10">
@@ -847,13 +1033,15 @@ function App() {
                       {studyData.due.slice(0, 4).map((card) => (
                         <Stack
                           key={card.id}
-                          direction="row"
-                          alignItems="center"
+                          direction={{ xs: 'column', sm: 'row' }}
+                          alignItems={{ xs: 'flex-start', sm: 'center' }}
                           spacing={1}
                           justifyContent="space-between"
                         >
-                          <Typography variant="body2">{card.word}</Typography>
-                          <Chip size="small" label={card.pos} variant="outlined" />
+                          <Typography variant="body2" sx={{ ...wrappingTextSx, width: '100%' }}>
+                            {card.word}
+                          </Typography>
+                          <Chip size="small" label={card.pos} variant="outlined" sx={{ flexShrink: 0 }} />
                         </Stack>
                       ))}
                       {studyData.due.length > 4 && (
