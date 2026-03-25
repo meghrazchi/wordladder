@@ -73,6 +73,11 @@
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.20.0"
   },
+  "overrides": {
+    "@angular-devkit/core": "19.2.22",
+    "@angular-devkit/schematics": "19.2.22",
+    "@angular-devkit/schematics-cli": "19.2.22"
+  },
   "engines": {
     "node": ">=18"
   },
