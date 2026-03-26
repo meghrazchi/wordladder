@@ -11,8 +11,10 @@ Full-stack app with Vite + React (frontend) and NestJS + Fastify + Prisma (backe
 Copy `.env.example` to `.env` for local dev. Key vars:
 ```
 VITE_API_URL=http://localhost:4000
+VITE_GOOGLE_CLIENT_ID=your-google-web-client-id.apps.googleusercontent.com
 DATABASE_URL=postgresql://postgres:postgres@db:5432/wort_ladder?schema=public
 API_KEY=local-dev-key
+GOOGLE_CLIENT_ID=your-google-web-client-id.apps.googleusercontent.com
 SMTP_HOST=...
 SMTP_PORT=587
 SMTP_USER=...
@@ -22,6 +24,7 @@ APP_ORIGIN=http://localhost:5173
 ```
 In production, set these as protected GitLab variables:
 - Required: `VITE_API_URL` (e.g., https://api-word-ladder.meghrazchi.com), `APP_ORIGIN` (e.g., https://web-word-ladder.meghrazchi.com), `APP_BASE_URL` (public frontend URL for environment metadata), `DATABASE_URL`, `POSTGRES_*`, `API_KEY`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, deploy SSH vars (`DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_KEY_BASE64`, `DEPLOY_PATH`, optional `DEPLOY_SSH_PORT`).
+- Optional auth: `GOOGLE_CLIENT_ID` for backend token verification and `VITE_GOOGLE_CLIENT_ID` for the frontend Google sign-in button. In most setups they should be the same Google OAuth Web client ID.
 - Optional: `FRONTEND_PORT` (default 8080), `VITE_PWA_DISABLED` (default true), `JWT_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`, `GUEST_DAILY_WORDS`, `VOCAB_GUEST_DAILY_LIMIT`.
 
 ## Frontend (Vite + React + MUI + Tailwind)
@@ -68,7 +71,7 @@ Hooks live in `frontend/.husky`; lint-staged runs on frontend/back end. If hooks
 - `GET /health` — health/cache/db status (public)
 - `GET /docs` — Swagger UI
 - `POST /api/sessions` / `GET /api/sessions` — session module
-- `POST /api/auth/register`, `/login`, `/verify`, `/forgot`, `/reset`, `/refresh`
+- `POST /api/auth/register`, `/login`, `/google`, `/verify`, `/forgot-password`, `/reset-password`, `/refresh`
 - `GET /api/vocabulary/daily`, `/stats`, `POST /api/vocabulary/review`
 
 ## Vocabulary import

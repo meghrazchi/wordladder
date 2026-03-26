@@ -139,6 +139,7 @@ frontend:docker:
       docker buildx build --pull \
         --platform "linux/amd64,linux/arm64/v8" \
         --build-arg VITE_API_URL="${VITE_API_URL:-https://api-word-ladder.meghrazchi.com}" \
+        --build-arg VITE_GOOGLE_CLIENT_ID="${VITE_GOOGLE_CLIENT_ID:-}" \
         --build-arg VITE_PWA_DISABLED="${VITE_PWA_DISABLED:-true}" \
         -f frontend/Dockerfile \
         -t "$FRONTEND_IMAGE_NAME:$CI_COMMIT_SHA" \
@@ -181,7 +182,8 @@ admin:docker:
 # Requires CI/CD variables:
 #   DEPLOY_SSH_HOST, DEPLOY_SSH_USER, DEPLOY_SSH_KEY (private key), optional DEPLOY_SSH_PORT (default 22)
 #   DEPLOY_PATH (e.g. /opt/word-ladder)
-#   POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, DATABASE_URL, VITE_API_URL and other app secrets.
+#   POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, DATABASE_URL, VITE_API_URL,
+#   GOOGLE_CLIENT_ID, VITE_GOOGLE_CLIENT_ID and other app secrets.
 deploy:production:
   stage: deploy
   image: docker:27.0.3
@@ -237,6 +239,7 @@ deploy:production:
       DATABASE_URL=${DATABASE_URL:-postgresql://postgres:postgres@db:5432/wort_ladder?schema=public}
       PORT=${PORT:-4000}
       API_KEY=${API_KEY:-local-dev-key}
+      GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       JWT_SECRET=${JWT_SECRET:-dev-secret}
       JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET:-dev-refresh-secret}
       SMTP_HOST=${SMTP_HOST:-}
@@ -247,6 +250,7 @@ deploy:production:
       SENDMAIL_PATH=${SENDMAIL_PATH:-}
       APP_ORIGIN=${APP_ORIGIN:-https://web-word-ladder.meghrazchi.com}
       VITE_API_URL=${VITE_API_URL:-https://api-word-ladder.meghrazchi.com}
+      VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID:-}
       VITE_API_BASE=${VITE_API_BASE:-${VITE_API_URL:-https://api-word-ladder.meghrazchi.com}/api}
       VITE_API_KEY=${VITE_API_KEY:-}
       ADMIN_PORT=${ADMIN_PORT:-8081}
