@@ -3,7 +3,7 @@ import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Public } from '../../common/decorators/public.decorator';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
-import { LoginDto } from './dto/login.dto';
+import { GoogleLoginDto, LoginDto } from './dto/login.dto';
 import { VerifyEmailDto, RefreshTokenDto } from './dto/verify.dto';
 import { ForgotPasswordDto, ResetPasswordDto } from './dto/forgot.dto';
 
@@ -37,6 +37,15 @@ export class AuthController {
   @ApiOkResponse({ schema: { example: { accessToken: 'jwt-token' } } })
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
+  }
+
+  @Public()
+  @Post('google')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Login or register with Google' })
+  @ApiOkResponse({ schema: { example: { accessToken: 'jwt-token', refreshToken: 'refresh-token' } } })
+  google(@Body() dto: GoogleLoginDto) {
+    return this.authService.loginWithGoogle(dto);
   }
 
   @Public()

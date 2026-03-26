@@ -1,5 +1,4 @@
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
-import { useCallback } from 'react'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import CloudOutlinedIcon from '@mui/icons-material/CloudOutlined'
 import HistoryEduIcon from '@mui/icons-material/HistoryEdu'
@@ -47,7 +46,7 @@ import Tabs from '@mui/material/Tabs'
 import Grid from '@mui/material/GridLegacy'
 import { useTheme } from '@mui/material/styles'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getHealth } from './api/health'
 import {
   CEFR_LEVELS,
@@ -58,10 +57,18 @@ import {
 } from './api/vocabulary'
 import { getLanguages } from './api/config'
 import { getStats } from './api/stats'
-import { login, register, verifyEmail, forgotPassword, resetPassword } from './api/auth'
+import { forgotPassword, login, loginWithGoogle, register, resetPassword, verifyEmail, type TokenPair } from './api/auth'
 import type { DailyStudyResponse, ReviewOutcome, StudySettings, VocabularyCard } from './api/vocabulary'
 import { useAppStore } from './state/useAppStore'
 import { LANG_OPTIONS, getDirection, t } from './i18n'
+
+type DecodedAccessToken = {
+  sub?: string
+  email?: string
+  firstName?: string | null
+  lastName?: string | null
+  name?: string | null
+}
 
 function App() {
   const queryClient = useQueryClient()
@@ -111,12 +118,16 @@ function App() {
   const [resetMessage, setResetMessage] = useState<string | null>(null)
   const [resetError, setResetError] = useState<string | null>(null)
   const [resetLoading, setResetLoading] = useState(false)
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() ?? ''
+  const googleSignInEnabled = Boolean(googleClientId)
+  const googleButtonRef = useRef<HTMLDivElement | null>(null)
+  const [googleButtonStatus, setGoogleButtonStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'info' | 'warning' | 'error' }>({
     open: false,
     message: '',
     severity: 'info',
   })
-  const tt = (key: Parameters<typeof t>[1]) => t(language as any, key)
+  const tt = useCallback((key: Parameters<typeof t>[1]) => t(language as any, key), [language])
   const theme = useTheme()
   const isSmallScreen = useMediaQuery(theme.breakpoints.down('sm'))
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window
@@ -139,82 +150,7 @@ function App() {
   )
   const [verifyMessage, setVerifyMessage] = useState<string | null>(null)
   const [verifyError, setVerifyError] = useState<string | null>(null)
-
-  useEffect(() => {
-    document.title = tt('appTitle')
-  }, [language, tt])
-
-  useEffect(() => {
-    const unsub = (useAppStore as any).persist?.onFinish?.(() => setHydrated(true))
-    setHydrated((useAppStore as any).persist?.hasHydrated?.() ?? true)
-    return () => unsub?.()
-  }, [])
-
-  useEffect(() => {
-    const url = new URL(window.location.href)
-    if (url.pathname === '/verify') {
-      const token = url.searchParams.get('token')
-      if (token) {
-        setVerifyMessage(tt('loading'))
-        verifyEmail(token)
-          .then((res) => {
-            setVerifyMessage(res.message ?? 'Email verified.')
-            setVerifyError(null)
-            if (res.accessToken && res.refreshToken) {
-              setTokens(res.accessToken, res.refreshToken)
-            }
-            if (res.userId) {
-              setUserId(res.userId)
-            }
-            if (res.firstName || res.lastName) {
-              setNameParts(res.firstName ?? undefined, res.lastName ?? undefined)
-            }
-            if (res.name) {
-              setUsername(res.name)
-            } else if (res.firstName || res.lastName) {
-              setUsername([res.firstName, res.lastName].filter(Boolean).join(' ') || 'User')
-            }
-            setToast({ open: true, message: res.message ?? tt('emailVerified'), severity: 'success' })
-            // redirect to home after brief delay
-            setTimeout(() => {
-              window.history.replaceState({}, '', '/')
-            }, 1500)
-          })
-          .catch((error: unknown) => {
-            setVerifyError(extractError(error))
-            setVerifyMessage(null)
-            setToast({ open: true, message: extractError(error), severity: 'error' })
-            // still redirect after showing error briefly
-            setTimeout(() => {
-              window.history.replaceState({}, '', '/')
-            }, 1800)
-          })
-      } else {
-        setVerifyError('Missing token')
-      }
-    }
-    if (url.pathname === '/reset') {
-      const token = url.searchParams.get('token')
-      if (token) {
-        setResetToken(token)
-        setResetError(null)
-        setResetMessage(null)
-      } else {
-        setResetError('Missing token')
-      }
-    } else {
-      setResetToken(null)
-    }
-  }, [tt])
-
-  useEffect(() => {
-    if (!hydrated) return
-    if (!userId && typeof crypto !== 'undefined' && crypto.randomUUID) {
-      setUserId(`g-${crypto.randomUUID()}`)
-    }
-  }, [hydrated, setUserId, userId])
-
-  const extractError = (err: unknown) => {
+  const extractError = useCallback((err: unknown) => {
     const unpackMessage = (value: unknown): string => {
       if (typeof value === 'string') return value
       if (Array.isArray(value)) return value.join(', ')
@@ -251,7 +187,110 @@ function App() {
       }
     }
     return 'Something went wrong'
-  }
+  }, [])
+
+  const decodeAccessToken = useCallback((accessToken: string): DecodedAccessToken => {
+    const [, rawPayload] = accessToken.split('.')
+    if (!rawPayload) {
+      throw new Error('Invalid access token')
+    }
+    const normalized = rawPayload.replace(/-/g, '+').replace(/_/g, '/')
+    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')
+    return JSON.parse(window.atob(padded)) as DecodedAccessToken
+  }, [])
+
+  const applyAuthenticatedSession = useCallback(
+    (tokens: TokenPair, overrides: Partial<DecodedAccessToken> = {}) => {
+      const decoded = { ...decodeAccessToken(tokens.accessToken), ...overrides }
+      if (!decoded.sub) {
+        throw new Error('Missing user id in access token')
+      }
+
+      const fullName = [decoded.firstName, decoded.lastName].filter(Boolean).join(' ').trim()
+      setUserId(decoded.sub)
+      setNameParts(decoded.firstName ?? undefined, decoded.lastName ?? undefined)
+      setUsername(decoded.name || fullName || decoded.email?.split('@')[0] || 'User')
+      setTokens(tokens.accessToken, tokens.refreshToken)
+      setShowAuthModal(false)
+      setShowRegistrationPrompt(false)
+      setMobileMenuOpen(false)
+    },
+    [decodeAccessToken, setNameParts, setTokens, setUserId, setUsername],
+  )
+
+  useEffect(() => {
+    document.title = tt('appTitle')
+  }, [language, tt])
+
+  useEffect(() => {
+    const unsub = (useAppStore as any).persist?.onFinish?.(() => setHydrated(true))
+    setHydrated((useAppStore as any).persist?.hasHydrated?.() ?? true)
+    return () => unsub?.()
+  }, [])
+
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (url.pathname === '/verify') {
+      const token = url.searchParams.get('token')
+      if (token) {
+        setVerifyMessage(tt('loading'))
+        verifyEmail(token)
+          .then((res) => {
+            setVerifyMessage(res.message ?? 'Email verified.')
+            setVerifyError(null)
+            if (res.accessToken && res.refreshToken) {
+              applyAuthenticatedSession(
+                {
+                  accessToken: res.accessToken,
+                  refreshToken: res.refreshToken,
+                },
+                {
+                  sub: res.userId,
+                  firstName: res.firstName,
+                  lastName: res.lastName,
+                  name: res.name,
+                },
+              )
+            }
+            setToast({ open: true, message: res.message ?? tt('emailVerified'), severity: 'success' })
+            // redirect to home after brief delay
+            setTimeout(() => {
+              window.history.replaceState({}, '', '/')
+            }, 1500)
+          })
+          .catch((error: unknown) => {
+            setVerifyError(extractError(error))
+            setVerifyMessage(null)
+            setToast({ open: true, message: extractError(error), severity: 'error' })
+            // still redirect after showing error briefly
+            setTimeout(() => {
+              window.history.replaceState({}, '', '/')
+            }, 1800)
+          })
+      } else {
+        setVerifyError('Missing token')
+      }
+    }
+    if (url.pathname === '/reset') {
+      const token = url.searchParams.get('token')
+      if (token) {
+        setResetToken(token)
+        setResetError(null)
+        setResetMessage(null)
+      } else {
+        setResetError('Missing token')
+      }
+    } else {
+      setResetToken(null)
+    }
+  }, [applyAuthenticatedSession, extractError, tt])
+
+  useEffect(() => {
+    if (!hydrated) return
+    if (!userId && typeof crypto !== 'undefined' && crypto.randomUUID) {
+      setUserId(`g-${crypto.randomUUID()}`)
+    }
+  }, [hydrated, setUserId, userId])
 
   const { data: health, isLoading: healthLoading, isError: healthError } = useQuery({
     queryKey: ['health'],
@@ -288,6 +327,152 @@ function App() {
   useEffect(() => {
     if (!isSmallScreen) setMobileMenuOpen(false)
   }, [isSmallScreen])
+
+  const handleGoogleCredential = useCallback(
+    async (credential?: string) => {
+      if (!credential) {
+        setAuthError(tt('googleLoginFailed'))
+        return
+      }
+
+      try {
+        setAuthError(null)
+        setAuthLoading(true)
+        const tokens = await loginWithGoogle({ idToken: credential })
+        applyAuthenticatedSession(tokens)
+      } catch (error) {
+        const message = extractError(error)
+        setAuthError(message === 'Failed to fetch' ? tt('googleLoginFailed') : message)
+      } finally {
+        setAuthLoading(false)
+      }
+    },
+    [applyAuthenticatedSession, extractError, tt],
+  )
+
+  const openLoginModal = useCallback(() => {
+    setAuthTab('login')
+    setAuthError(null)
+    setShowRegistrationPrompt(false)
+    setShowAuthModal(true)
+  }, [])
+
+  const renderGoogleButton = useCallback(() => {
+    if (!googleButtonRef.current || !window.google?.accounts.id) {
+      return false
+    }
+
+    googleButtonRef.current.innerHTML = ''
+    window.google.accounts.id.initialize({
+      client_id: googleClientId,
+      callback: (response) => {
+        void handleGoogleCredential(response.credential)
+      },
+    })
+    window.google.accounts.id.renderButton(googleButtonRef.current, {
+      theme: 'filled_blue',
+      size: 'large',
+      shape: 'pill',
+      text: authTab === 'register' ? 'signup_with' : 'signin_with',
+      width: googleButtonRef.current.clientWidth || 320,
+      locale: language,
+    })
+    setGoogleButtonStatus('ready')
+    return true
+  }, [authTab, googleClientId, handleGoogleCredential, language])
+
+  useEffect(() => {
+    if (!showAuthModal) {
+      if (googleButtonRef.current) {
+        googleButtonRef.current.innerHTML = ''
+      }
+      setGoogleButtonStatus('idle')
+      return
+    }
+
+    if (!googleSignInEnabled) {
+      setGoogleButtonStatus('idle')
+      return
+    }
+
+    let cancelled = false
+    let attempts = 0
+    let retryTimer: number | undefined
+
+    const tryRender = () => {
+      if (cancelled) {
+        return
+      }
+      if (renderGoogleButton()) {
+        return
+      }
+      if (attempts >= 10) {
+        setGoogleButtonStatus('error')
+        return
+      }
+      attempts += 1
+      retryTimer = window.setTimeout(tryRender, 120)
+    }
+
+    const handleLoad = () => {
+      if (cancelled) {
+        return
+      }
+      setGoogleButtonStatus('loading')
+      tryRender()
+    }
+
+    const handleError = () => {
+      if (cancelled) {
+        return
+      }
+      setGoogleButtonStatus('error')
+    }
+
+    if (window.google?.accounts.id) {
+      handleLoad()
+      return () => {
+        cancelled = true
+        if (retryTimer) {
+          window.clearTimeout(retryTimer)
+        }
+      }
+    }
+
+    setGoogleButtonStatus('loading')
+    const existingScript = document.getElementById('google-identity-services') as HTMLScriptElement | null
+
+    if (existingScript) {
+      existingScript.addEventListener('load', handleLoad)
+      existingScript.addEventListener('error', handleError)
+      return () => {
+        cancelled = true
+        if (retryTimer) {
+          window.clearTimeout(retryTimer)
+        }
+        existingScript.removeEventListener('load', handleLoad)
+        existingScript.removeEventListener('error', handleError)
+      }
+    }
+
+    const script = document.createElement('script')
+    script.id = 'google-identity-services'
+    script.src = 'https://accounts.google.com/gsi/client'
+    script.async = true
+    script.defer = true
+    script.addEventListener('load', handleLoad)
+    script.addEventListener('error', handleError)
+    document.head.appendChild(script)
+
+    return () => {
+      cancelled = true
+      if (retryTimer) {
+        window.clearTimeout(retryTimer)
+      }
+      script.removeEventListener('load', handleLoad)
+      script.removeEventListener('error', handleError)
+    }
+  }, [googleSignInEnabled, renderGoogleButton, showAuthModal])
 
   const { data: settingsData, isFetching: settingsLoading } = useQuery<StudySettings>({
     queryKey: ['settings', userId],
@@ -416,6 +601,44 @@ function App() {
     queryClient.removeQueries({ queryKey: ['stats'] })
     queryClient.removeQueries({ queryKey: ['daily'] })
   }
+  const handleAuthSubmit = useCallback(async () => {
+    try {
+      setAuthError(null)
+      setAuthLoading(true)
+
+      if (authTab === 'login') {
+        const tokens = await login({ email: authFields.email, password: authFields.password })
+        applyAuthenticatedSession(tokens)
+        return
+      }
+
+      await register({
+        firstName: authFields.firstName,
+        lastName: authFields.lastName,
+        email: authFields.email,
+        password: authFields.password,
+        level: authFields.level as typeof level,
+      })
+      setAuthError('Registration successful. Check your email to verify.')
+      setAuthTab('login')
+    } catch (error) {
+      console.error(error)
+      setAuthError(extractError(error))
+    } finally {
+      setAuthLoading(false)
+    }
+  }, [
+    applyAuthenticatedSession,
+    authFields.email,
+    authFields.firstName,
+    authFields.lastName,
+    authFields.level,
+    authFields.password,
+    authTab,
+    extractError,
+    level,
+  ])
+
   const handleOutcome = (outcome: ReviewOutcome) => {
     if (!currentCard) return
     setSwipe(outcome === 'PASS' ? 'right' : 'left')
@@ -683,7 +906,7 @@ function App() {
                         variant="outlined"
                         onClick={() => {
                           setMobileMenuOpen(false)
-                          setShowAuthModal(true)
+                          openLoginModal()
                         }}
                       >
                         {tt('loginRegister')}
@@ -773,7 +996,7 @@ function App() {
               {studyData?.isGuest ? (
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
                   <Chip size="small" label={guestChipLabel} sx={headerChipSx} />
-                  <Button color="inherit" onClick={() => setShowAuthModal(true)}>
+                  <Button color="inherit" onClick={openLoginModal}>
                     {tt('loginRegister')}
                   </Button>
                 </Stack>
@@ -883,8 +1106,7 @@ function App() {
                           size="small"
                           variant="contained"
                           onClick={() => {
-                            setShowAuthModal(true)
-                            setShowRegistrationPrompt(false)
+                            openLoginModal()
                           }}
                         >
                           {tt('loginRegister')}
@@ -933,7 +1155,7 @@ function App() {
                       <Typography variant="body2" color="text.secondary">
                         {tt('signInToPersonalize')}
                       </Typography>
-                      <Button variant="contained" color="primary" onClick={() => setShowAuthModal(true)}>
+                      <Button variant="contained" color="primary" onClick={openLoginModal}>
                         {tt('registerLogin')}
                       </Button>
                     </CardContent>
@@ -944,7 +1166,7 @@ function App() {
                       <Typography variant="body2" color="text.secondary">
                         {tt('quickAccessBody')}
                       </Typography>
-                      <Button size="small" onClick={() => setShowAuthModal(true)}>
+                      <Button size="small" onClick={openLoginModal}>
                         {tt('createAccount')}
                       </Button>
                     </CardContent>
@@ -1102,9 +1324,7 @@ function App() {
             variant="contained"
             color="primary"
             onClick={() => {
-              setShowRegistrationPrompt(false)
-              setAuthTab('login')
-              setShowAuthModal(true)
+              openLoginModal()
             }}
           >
             {tt('registerLogin')}
@@ -1116,7 +1336,10 @@ function App() {
         <DialogTitle>{tt('welcome')}</DialogTitle>
         <Tabs
           value={authTab}
-          onChange={(_, value) => setAuthTab(value)}
+          onChange={(_, value) => {
+            setAuthTab(value)
+            setAuthError(null)
+          }}
           aria-label="auth tabs"
           variant="fullWidth"
         >
@@ -1124,41 +1347,82 @@ function App() {
           <Tab label={tt('tabRegister')} value="register" />
         </Tabs>
         <DialogContent dividers>
-          {authTab === 'register' && (
-            <Stack spacing={2}>
-              <TextField
-                label={tt('firstName')}
-                value={authFields.firstName}
-                onChange={(e) => setAuthFields((s) => ({ ...s, firstName: e.target.value }))}
-                required
-                autoComplete="given-name"
-              />
-              <TextField
-                label={tt('lastName')}
-                value={authFields.lastName}
-                onChange={(e) => setAuthFields((s) => ({ ...s, lastName: e.target.value }))}
-                required
-                autoComplete="family-name"
-              />
-              <FormControl fullWidth>
-                <InputLabel id="register-level-label">{tt('level')}</InputLabel>
-                <Select
-                  labelId="register-level-label"
-                  label={tt('level')}
-                  value={authFields.level}
-                  onChange={(e) => setAuthFields((s) => ({ ...s, level: e.target.value }))}
-                >
-                  {CEFR_LEVELS.map((lvl) => (
-                    <MenuItem key={lvl} value={lvl}>
-                      {lvl}
-                    </MenuItem>
-                  ))}
-                </Select>
-                <FormHelperText>{tt('optionalStartLevel')}</FormHelperText>
-              </FormControl>
+          <Stack spacing={2.5}>
+            <Stack spacing={1.25}>
+              <Typography variant="subtitle2">{tt('continueWithGoogle')}</Typography>
+              {googleSignInEnabled ? (
+                <Box sx={{ width: '100%' }}>
+                  <Box
+                    ref={googleButtonRef}
+                    sx={{
+                      width: '100%',
+                      minHeight: 42,
+                      display: 'flex',
+                      justifyContent: 'center',
+                      '& > div': {
+                        width: '100% !important',
+                      },
+                    }}
+                  />
+                  {googleButtonStatus === 'loading' && (
+                    <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1 }}>
+                      <CircularProgress size={16} />
+                      <Typography variant="caption" color="text.secondary">
+                        {tt('loading')}
+                      </Typography>
+                    </Stack>
+                  )}
+                  {googleButtonStatus === 'error' && (
+                    <Typography variant="caption" color="error" sx={{ display: 'block', mt: 1 }}>
+                      {tt('googleLoginFailed')}
+                    </Typography>
+                  )}
+                </Box>
+              ) : (
+                <Typography variant="caption" color="text.secondary">
+                  {tt('googleUnavailable')}
+                </Typography>
+              )}
             </Stack>
-          )}
-            <Stack spacing={2} sx={{ mt: 2 }}>
+
+            <Divider>{tt('orUseEmail')}</Divider>
+
+            {authTab === 'register' && (
+              <Stack spacing={2}>
+                <TextField
+                  label={tt('firstName')}
+                  value={authFields.firstName}
+                  onChange={(e) => setAuthFields((s) => ({ ...s, firstName: e.target.value }))}
+                  required
+                  autoComplete="given-name"
+                />
+                <TextField
+                  label={tt('lastName')}
+                  value={authFields.lastName}
+                  onChange={(e) => setAuthFields((s) => ({ ...s, lastName: e.target.value }))}
+                  required
+                  autoComplete="family-name"
+                />
+                <FormControl fullWidth>
+                  <InputLabel id="register-level-label">{tt('level')}</InputLabel>
+                  <Select
+                    labelId="register-level-label"
+                    label={tt('level')}
+                    value={authFields.level}
+                    onChange={(e) => setAuthFields((s) => ({ ...s, level: e.target.value }))}
+                  >
+                    {CEFR_LEVELS.map((lvl) => (
+                      <MenuItem key={lvl} value={lvl}>
+                        {lvl}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                  <FormHelperText>{tt('optionalStartLevel')}</FormHelperText>
+                </FormControl>
+              </Stack>
+            )}
+
+            <Stack spacing={2}>
               <TextField
                 label={tt('email')}
                 type="email"
@@ -1200,48 +1464,20 @@ function App() {
                 </Typography>
               )}
             </Stack>
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setShowAuthModal(false)}>{tt('cancel')}</Button>
-            <Button
-              variant="contained"
-              disabled={authLoading}
-              onClick={async () => {
-                try {
-                  setAuthError(null)
-                  setAuthLoading(true)
-                  if (authTab === 'login') {
-                    const tokens = await login({ email: authFields.email, password: authFields.password })
-                    const decoded = JSON.parse(atob(tokens.accessToken.split('.')[1]))
-                    setUserId(decoded.sub)
-                    const fullName = [decoded.firstName, decoded.lastName].filter(Boolean).join(' ').trim()
-                    setNameParts(decoded.firstName, decoded.lastName)
-                    setUsername(fullName || decoded.email?.split('@')[0] || decoded.email || 'User')
-                    setTokens(tokens.accessToken, tokens.refreshToken)
-                    setShowAuthModal(false)
-                    setShowRegistrationPrompt(false)
-                  } else {
-                    await register({
-                      firstName: authFields.firstName,
-                      lastName: authFields.lastName,
-                      email: authFields.email,
-                      password: authFields.password,
-                      level: authFields.level as typeof level,
-                    })
-                    setAuthError('Registration successful. Check your email to verify.')
-                    setAuthTab('login')
-                  }
-                } catch (error) {
-                  console.error(error)
-                  setAuthError(extractError(error))
-                } finally {
-                  setAuthLoading(false)
-                }
-              }}
-            >
-              {authTab === 'login' ? tt('submitLogin') : tt('submitRegister')}
-            </Button>
-          </DialogActions>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setShowAuthModal(false)}>{tt('cancel')}</Button>
+          <Button
+            variant="contained"
+            disabled={authLoading}
+            onClick={() => {
+              void handleAuthSubmit()
+            }}
+          >
+            {authTab === 'login' ? tt('submitLogin') : tt('submitRegister')}
+          </Button>
+        </DialogActions>
       </Dialog>
 
       <Dialog open={forgotOpen} onClose={() => setForgotOpen(false)} maxWidth="xs" fullWidth>

@@ -3,16 +3,19 @@ import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RegisterDto } from './dto/register.dto';
-import { LoginDto } from './dto/login.dto';
+import { GoogleLoginDto, LoginDto } from './dto/login.dto';
 import { VerifyEmailDto, RefreshTokenDto } from './dto/verify.dto';
 import { ForgotPasswordDto, ResetPasswordDto } from './dto/forgot.dto';
 import { randomBytes, scryptSync, timingSafeEqual } from 'crypto';
-import { UserStatus } from '@prisma/client';
+import { User, UserStatus } from '@prisma/client';
 import { MailerService } from '../../common/mail/mailer.service';
+import { OAuth2Client, TokenPayload } from 'google-auth-library';
 
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+  private readonly googleClient = new OAuth2Client();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
@@ -24,6 +27,40 @@ export class AuthService {
     const salt = randomBytes(16).toString('hex');
     const hash = scryptSync(plain, salt, 64).toString('hex');
     return `${salt}:${hash}`;
+  }
+
+  private buildJwtPayload(user: Pick<User, 'id' | 'email' | 'role' | 'firstName' | 'lastName' | 'name'>) {
+    return {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      name: user.name,
+    };
+  }
+
+  private async createTokenPair(user: Pick<User, 'id' | 'email' | 'role' | 'firstName' | 'lastName' | 'name'>) {
+    const accessToken = await this.signAccessToken(this.buildJwtPayload(user));
+    const refreshToken = await this.createRefreshToken(user.id);
+    return { accessToken, refreshToken };
+  }
+
+  private getGoogleClientId() {
+    const clientId = this.configService.get<string>('GOOGLE_CLIENT_ID')?.trim();
+    if (!clientId) {
+      throw new InternalServerErrorException('Google sign-in is not configured');
+    }
+    return clientId;
+  }
+
+  private getGooglePayloadName(payload: TokenPayload) {
+    return (
+      payload.name?.trim() ||
+      [payload.given_name?.trim(), payload.family_name?.trim()].filter(Boolean).join(' ').trim() ||
+      payload.email?.split('@')[0] ||
+      'User'
+    );
   }
 
   async forgotPassword(dto: ForgotPasswordDto) {
@@ -158,16 +195,7 @@ export class AuthService {
       ]);
     }
 
-    const payload = {
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      name: user.name,
-    };
-    const accessToken = await this.signAccessToken(payload);
-    const refreshToken = await this.createRefreshToken(user.id);
+    const { accessToken, refreshToken } = await this.createTokenPair(user);
 
     await this.prisma.user.update({
       where: { id: user.id },
@@ -205,19 +233,78 @@ export class AuthService {
       data: { lastLoginAt: new Date() },
     });
 
-    const payload = {
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      name: user.name,
-    };
-    const accessToken = await this.signAccessToken(payload);
+    return this.createTokenPair(user);
+  }
 
-    const refreshToken = await this.createRefreshToken(user.id);
+  async loginWithGoogle(dto: GoogleLoginDto) {
+    const googleClientId = this.getGoogleClientId();
 
-    return { accessToken, refreshToken };
+    let payload: TokenPayload | undefined;
+
+    try {
+      const ticket = await this.googleClient.verifyIdToken({
+        idToken: dto.idToken,
+        audience: googleClientId,
+      });
+      payload = ticket.getPayload();
+    } catch {
+      throw new UnauthorizedException('Invalid Google token');
+    }
+
+    if (!payload?.sub || !payload.email || !payload.email_verified) {
+      throw new UnauthorizedException('Google account email is not verified');
+    }
+
+    const email = payload.email.toLowerCase();
+    const firstName = payload.given_name?.trim() || null;
+    const lastName = payload.family_name?.trim() || null;
+    const displayName = this.getGooglePayloadName(payload);
+    const lastLoginAt = new Date();
+
+    const existingByGoogle = await this.prisma.user.findUnique({
+      where: { googleSubject: payload.sub },
+    });
+    const existingByEmail = existingByGoogle
+      ? null
+      : await this.prisma.user.findUnique({
+          where: { email },
+        });
+
+    let user = existingByGoogle ?? existingByEmail;
+
+    if (user?.status === UserStatus.DISABLED) {
+      throw new UnauthorizedException('Account disabled');
+    }
+
+    if (!user) {
+      user = await this.prisma.user.create({
+        data: {
+          email,
+          googleSubject: payload.sub,
+          firstName,
+          lastName,
+          name: displayName,
+          status: UserStatus.ACTIVE,
+          registeredAt: lastLoginAt,
+          lastLoginAt,
+        },
+      });
+    } else {
+      user = await this.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          googleSubject: user.googleSubject ?? payload.sub,
+          status: user.status === UserStatus.PENDING_VERIFICATION ? UserStatus.ACTIVE : user.status,
+          registeredAt: user.status === UserStatus.PENDING_VERIFICATION ? lastLoginAt : user.registeredAt,
+          firstName: user.firstName ?? firstName,
+          lastName: user.lastName ?? lastName,
+          name: user.name ?? displayName,
+          lastLoginAt,
+        },
+      });
+    }
+
+    return this.createTokenPair(user);
   }
 
   async refresh(dto: RefreshTokenDto) {
@@ -244,18 +331,7 @@ export class AuthService {
       data: { revokedAt: new Date() },
     });
 
-    const payload = {
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      name: user.name,
-    };
-    const accessToken = await this.signAccessToken(payload);
-    const refreshToken = await this.createRefreshToken(user.id);
-
-    return { accessToken, refreshToken };
+    return this.createTokenPair(user);
   }
 
   private async createRefreshToken(userId: string) {

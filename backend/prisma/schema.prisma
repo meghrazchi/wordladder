@@ -62,6 +62,7 @@ enum UserStatus {
 model User {
   id             String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email          String               @unique
+  googleSubject  String?              @unique
   name           String?
   firstName      String?
   lastName       String?

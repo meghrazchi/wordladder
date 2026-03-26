@@ -14,6 +14,10 @@ export type LoginPayload = {
   password: string
 }
 
+export type GoogleLoginPayload = {
+  idToken: string
+}
+
 export type TokenPair = {
   accessToken: string
   refreshToken: string
@@ -45,6 +49,10 @@ export function resetPassword(token: string, password: string) {
 
 export function login(payload: LoginPayload) {
   return apiFetch<TokenPair>('/api/auth/login', { method: 'POST', body: payload })
+}
+
+export function loginWithGoogle(payload: GoogleLoginPayload) {
+  return apiFetch<TokenPair>('/api/auth/google', { method: 'POST', body: payload })
 }
 
 export function refreshToken(refreshToken: string) {

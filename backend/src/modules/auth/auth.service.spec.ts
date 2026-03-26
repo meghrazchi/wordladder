@@ -7,6 +7,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { MailerService } from '../../common/mail/mailer.service';
 import { UserStatus } from '@prisma/client';
 
+const verifyIdTokenMock = jest.fn();
+
 jest.mock('crypto', () => {
   const actual = jest.requireActual('crypto');
   return {
@@ -14,6 +16,12 @@ jest.mock('crypto', () => {
     randomBytes: jest.fn(),
   };
 });
+
+jest.mock('google-auth-library', () => ({
+  OAuth2Client: jest.fn().mockImplementation(() => ({
+    verifyIdToken: verifyIdTokenMock,
+  })),
+}));
 
 describe('AuthService', () => {
   const prisma = {
@@ -45,6 +53,7 @@ describe('AuthService', () => {
     get: jest.fn((key: string) => {
       const map: Record<string, string> = {
         APP_ORIGIN: 'https://app.test',
+        GOOGLE_CLIENT_ID: 'google-client-id',
         JWT_SECRET: 'test-secret',
         JWT_EXPIRES_IN: '1h',
         JWT_REFRESH_EXPIRES_IN: '7d',
@@ -154,6 +163,120 @@ describe('AuthService', () => {
     expect(result).toEqual(
       expect.objectContaining({
         accessToken: 'access-token',
+        refreshToken: expect.any(String),
+      }),
+    );
+  });
+
+  it('creates a user from Google login and returns tokens', async () => {
+    prisma.user.findUnique = jest.fn(({ where }: any) => {
+      if (where.googleSubject) return Promise.resolve(null);
+      if (where.email) return Promise.resolve(null);
+      return Promise.resolve(null);
+    });
+    prisma.user.create = jest.fn().mockResolvedValue({
+      id: 'u5',
+      email: 'google@test.com',
+      googleSubject: 'google-subject-1',
+      status: UserStatus.ACTIVE,
+      role: 'USER',
+      firstName: 'Google',
+      lastName: 'User',
+      name: 'Google User',
+    });
+    prisma.refreshToken.create = jest.fn().mockResolvedValue({ id: 'rt2' });
+    jwtService.signAsync = jest.fn().mockResolvedValue('google-access-token');
+    verifyIdTokenMock.mockResolvedValue({
+      getPayload: () => ({
+        sub: 'google-subject-1',
+        email: 'google@test.com',
+        email_verified: true,
+        given_name: 'Google',
+        family_name: 'User',
+        name: 'Google User',
+      }),
+    });
+
+    const service = new AuthService(prisma, jwtService, config, mailer);
+    const result = await service.loginWithGoogle({ idToken: 'google-id-token' });
+
+    expect(verifyIdTokenMock).toHaveBeenCalledWith({
+      idToken: 'google-id-token',
+      audience: 'google-client-id',
+    });
+    expect(prisma.user.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          email: 'google@test.com',
+          googleSubject: 'google-subject-1',
+          status: UserStatus.ACTIVE,
+        }),
+      }),
+    );
+    expect(result).toEqual(
+      expect.objectContaining({
+        accessToken: 'google-access-token',
+        refreshToken: expect.any(String),
+      }),
+    );
+  });
+
+  it('links Google login to an existing pending email account', async () => {
+    prisma.user.findUnique = jest.fn(({ where }: any) => {
+      if (where.googleSubject) return Promise.resolve(null);
+      if (where.email === 'existing@test.com') {
+        return Promise.resolve({
+          id: 'u6',
+          email: 'existing@test.com',
+          googleSubject: null,
+          status: UserStatus.PENDING_VERIFICATION,
+          role: 'USER',
+          firstName: null,
+          lastName: null,
+          name: null,
+          registeredAt: new Date('2026-01-01T00:00:00.000Z'),
+        });
+      }
+      return Promise.resolve(null);
+    });
+    prisma.user.update = jest.fn().mockResolvedValue({
+      id: 'u6',
+      email: 'existing@test.com',
+      googleSubject: 'google-subject-2',
+      status: UserStatus.ACTIVE,
+      role: 'USER',
+      firstName: 'Existing',
+      lastName: 'User',
+      name: 'Existing User',
+    });
+    prisma.refreshToken.create = jest.fn().mockResolvedValue({ id: 'rt3' });
+    jwtService.signAsync = jest.fn().mockResolvedValue('linked-access-token');
+    verifyIdTokenMock.mockResolvedValue({
+      getPayload: () => ({
+        sub: 'google-subject-2',
+        email: 'existing@test.com',
+        email_verified: true,
+        given_name: 'Existing',
+        family_name: 'User',
+        name: 'Existing User',
+      }),
+    });
+
+    const service = new AuthService(prisma, jwtService, config, mailer);
+    const result = await service.loginWithGoogle({ idToken: 'google-id-token-2' });
+
+    expect(prisma.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'u6' },
+        data: expect.objectContaining({
+          googleSubject: 'google-subject-2',
+          status: UserStatus.ACTIVE,
+        }),
+      }),
+    );
+    expect(result).toEqual(
+      expect.objectContaining({
+        accessToken: 'linked-access-token',
         refreshToken: expect.any(String),
       }),
     );
