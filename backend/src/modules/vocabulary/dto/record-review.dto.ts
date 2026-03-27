@@ -1,6 +1,6 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ReviewOutcome } from '@prisma/client';
-import { IsEnum, IsOptional, IsUUID, Matches } from 'class-validator';
+import { IsEnum, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
 
 export class RecordReviewDto {
   @ApiProperty({ format: 'uuid' })
@@ -17,4 +17,16 @@ export class RecordReviewDto {
     message: 'userId must be a UUID or guest id starting with g-',
   })
   userId?: string;
+
+  @ApiPropertyOptional({ description: 'UI language code used by the learner', example: 'en' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  lang?: string;
+
+  @ApiPropertyOptional({ description: 'Learning language code for the reviewed deck', example: 'de' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  learningLang?: string;
 }

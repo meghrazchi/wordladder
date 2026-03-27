@@ -88,6 +88,7 @@ model User {
   progresses     VocabularyProgress[]
   settings       StudySetting?
   passwordResets PasswordReset[]
+  reviewEvents   ReviewEvent[]
 
   @@index([role])
   @@index([status])
@@ -148,6 +149,7 @@ model Vocabulary {
   progresses    VocabularyProgress[]
   translations  VocabularyTranslation[]
   setItems      VocabularySetItem[]
+  reviewEvents  ReviewEvent[]
 
   language LanguageConfig @relation(fields: [languageCode], references: [code])
 
@@ -157,6 +159,28 @@ model Vocabulary {
   @@unique([languageCode, rank])
   // Uncomment if you also want per-language word uniqueness
   // @@unique([languageCode, word])
+}
+
+model ReviewEvent {
+  id                   String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vocabularyId         String        @db.Uuid
+  userId               String?       @db.Uuid
+  guestId              String?
+  outcome              ReviewOutcome
+  uiLanguageCode       String?
+  learningLanguageCode String
+  vocabularyLevel      CEFRLevel
+  reviewedAt           DateTime      @default(now())
+
+  vocabulary Vocabulary @relation(fields: [vocabularyId], references: [id], onDelete: Cascade)
+  user       User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([reviewedAt])
+  @@index([userId, reviewedAt])
+  @@index([guestId, reviewedAt])
+  @@index([vocabularyId, reviewedAt])
+  @@index([vocabularyLevel, reviewedAt])
+  @@index([learningLanguageCode, reviewedAt])
 }
 
 model VocabularyProgress {

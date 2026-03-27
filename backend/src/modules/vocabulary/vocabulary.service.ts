@@ -268,6 +268,19 @@ export class VocabularyService {
       },
     });
 
+    await this.prisma.reviewEvent.create({
+      data: {
+        vocabularyId: dto.vocabularyId,
+        userId: resolvedUserId,
+        guestId: resolvedUserId ? undefined : guestId,
+        outcome: dto.outcome,
+        uiLanguageCode: dto.lang ?? undefined,
+        learningLanguageCode: dto.learningLang ?? vocabulary.languageCode,
+        vocabularyLevel: vocabulary.level,
+        reviewedAt: now,
+      },
+    });
+
     await this.prisma.vocabulary.update({
       where: { id: dto.vocabularyId },
       data: {},

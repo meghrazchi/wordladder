@@ -92,7 +92,13 @@ export function getDailyDeck(params: DailyParams) {
   return apiFetch<DailyStudyResponse>(`/api/vocabulary/daily?${search.toString()}`)
 }
 
-export function recordReview(payload: { vocabularyId: string; outcome: ReviewOutcome; userId?: string }) {
+export function recordReview(payload: {
+  vocabularyId: string
+  outcome: ReviewOutcome
+  userId?: string
+  lang?: string
+  learningLang?: string
+}) {
   return apiFetch<VocabularyProgress>('/api/vocabulary/review', { method: 'POST', body: payload })
 }
 

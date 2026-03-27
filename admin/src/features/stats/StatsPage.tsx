@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Avatar,
   Box,
@@ -31,6 +31,9 @@ import HourglassTopIcon from '@mui/icons-material/HourglassTop';
 import BlockIcon from '@mui/icons-material/Block';
 import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import ShieldIcon from '@mui/icons-material/Shield';
+import TimelineIcon from '@mui/icons-material/Timeline';
+import RepeatIcon from '@mui/icons-material/Repeat';
+import InsightsIcon from '@mui/icons-material/Insights';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/fetcher';
 import type { StatsResponse } from './types';
@@ -39,21 +42,24 @@ import ErrorState from '../../components/common/ErrorState';
 
 export default function StatsPage() {
   const [signupRange, setSignupRange] = useState<'7d' | '30d'>('7d');
+  const [activityRange, setActivityRange] = useState<'7d' | '30d'>('30d');
   const statsQuery = useQuery({
     queryKey: ['admin', 'stats'],
     queryFn: () => api<StatsResponse>('/admin/stats'),
   });
 
-  const data = statsQuery.data!;
-  const has30d = Boolean(data?.users.signups30d && data.users.signups30d.length);
-
   if (statsQuery.isLoading) return <LoadingState />;
   if (statsQuery.isError) return <ErrorState message={(statsQuery.error as Error).message} />;
 
+  const data = statsQuery.data!;
   const selectedSignups =
     signupRange === '30d' ? data.users.signups30d ?? data.users.signups7d : data.users.signups7d;
   const selectedDays = signupRange === '30d' ? 30 : 7;
   const selectedTitle = selectedDays === 30 ? 'Signups (last 30d)' : 'Signups (last 7d)';
+  const selectedActivity =
+    activityRange === '7d' ? data.studyAnalytics.activity30d.slice(-7) : data.studyAnalytics.activity30d;
+  const totalReviewsInRange = selectedActivity.reduce((sum, row) => sum + row.reviews, 0);
+  const totalReviews30d = data.studyAnalytics.activity30d.reduce((sum, row) => sum + row.reviews, 0);
 
   return (
     <Stack spacing={3}>
@@ -85,8 +91,15 @@ export default function StatsPage() {
                 { title: 'Disabled', value: data.users.disabled, icon: <BlockIcon />, color: 'error.main', description: 'Explicitly disabled by admin' },
                 { title: 'Incomplete registrations', value: data.users.incompleteRegistrations ?? 0, icon: <ReportProblemIcon />, color: 'warning.dark', description: 'Started signup but didn’t finish' },
                 { title: 'Admins', value: data.users.admins, icon: <ShieldIcon />, color: 'info.main', description: 'Accounts with admin privileges' },
-              ].map((m) => (
-                <MetricCard key={m.title} title={m.title} value={m.value} icon={m.icon} color={m.color} description={m.description} />
+              ].map((metric) => (
+                <MetricCard
+                  key={metric.title}
+                  title={metric.title}
+                  value={metric.value}
+                  icon={metric.icon}
+                  color={metric.color}
+                  description={metric.description}
+                />
               ))}
             </Box>
 
@@ -107,13 +120,11 @@ export default function StatsPage() {
                       size="small"
                       value={signupRange}
                       exclusive
-                      onChange={(_, val) => val && setSignupRange(val)}
+                      onChange={(_, value) => value && setSignupRange(value)}
                       sx={{ mb: 1, flexWrap: 'wrap' }}
                     >
                       <ToggleButton value="7d">7d</ToggleButton>
-                      <ToggleButton value="30d">
-                        30d
-                      </ToggleButton>
+                      <ToggleButton value="30d">30d</ToggleButton>
                     </ToggleButtonGroup>
                   }
                 />
@@ -133,12 +144,146 @@ export default function StatsPage() {
 
       <Card>
         <CardContent>
+          <Typography variant="h5" gutterBottom>
+            Study Analytics
+          </Typography>
+          <Stack spacing={2}>
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 1,
+                gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(3, 1fr)', md: 'repeat(6, 1fr)' },
+              }}
+            >
+              <MetricCard
+                title="Active learners (24h)"
+                value={data.studyAnalytics.overview.activeLearners24h}
+                icon={<PeopleAltIcon />}
+                color="primary.dark"
+                description="Distinct authenticated and guest learners"
+              />
+              <MetricCard
+                title="Active learners (7d)"
+                value={data.studyAnalytics.overview.activeLearners7d}
+                icon={<TimelineIcon />}
+                color="primary.main"
+                description="Distinct learners active in the last week"
+              />
+              <MetricCard
+                title="Active learners (30d)"
+                value={data.studyAnalytics.overview.activeLearners30d}
+                icon={<TimelineIcon />}
+                color="primary.light"
+                description="Distinct learners active in the last 30 days"
+              />
+              <MetricCard
+                title="Completion rate (7d)"
+                value={formatPercent(data.studyAnalytics.overview.completionRate7d)}
+                icon={<CheckCircleIcon />}
+                color="success.main"
+                description="Learners with at least one successful review"
+              />
+              <MetricCard
+                title="Pass rate (7d)"
+                value={formatPercent(data.studyAnalytics.overview.passRate7d)}
+                icon={<InsightsIcon />}
+                color="success.dark"
+                description="PASS outcomes divided by all review outcomes"
+              />
+              <MetricCard
+                title="Review events (30d)"
+                value={totalReviews30d}
+                icon={<RepeatIcon />}
+                color="secondary.main"
+                description="Captured review actions for analytics"
+              />
+            </Box>
+
+            <Stack direction={{ xs: 'column', lg: 'row' }} spacing={2}>
+              <Box sx={{ flex: 1, minWidth: 300 }}>
+                <StudyActivityChart
+                  title={`Study activity (${activityRange})`}
+                  rows={selectedActivity}
+                  totalReviews={totalReviewsInRange}
+                  control={
+                    <ToggleButtonGroup
+                      size="small"
+                      value={activityRange}
+                      exclusive
+                      onChange={(_, value) => value && setActivityRange(value)}
+                      sx={{ mb: 1, flexWrap: 'wrap' }}
+                    >
+                      <ToggleButton value="7d">7d</ToggleButton>
+                      <ToggleButton value="30d">30d</ToggleButton>
+                    </ToggleButtonGroup>
+                  }
+                />
+              </Box>
+              <Box sx={{ flex: 1, minWidth: 300 }}>
+                <RetentionChart rows={data.studyAnalytics.retentionByLevel} />
+              </Box>
+            </Stack>
+
+            <Stack direction={{ xs: 'column', lg: 'row' }} spacing={2}>
+              <Box sx={{ flex: 1, minWidth: 300 }}>
+                <RankingList
+                  title="Hardest words"
+                  emptyText="Hardest-word analytics will appear after a few review events are collected."
+                  items={data.studyAnalytics.hardestWords.map((item) => ({
+                    label: `${item.word} (${item.level}, ${item.languageCode})`,
+                    value: formatPercent(item.retryRate),
+                    sublabel: `${item.retries} retries across ${item.reviews} reviews`,
+                  }))}
+                />
+              </Box>
+              <Box sx={{ flex: 1, minWidth: 300 }}>
+                <RankingList
+                  title="Most failed cards"
+                  emptyText="Most-failed cards will appear after review retries have been recorded."
+                  items={data.studyAnalytics.mostFailedCards.map((item) => ({
+                    label: `${item.word} (${item.level}, ${item.languageCode})`,
+                    value: `${item.retries.toLocaleString()} retries`,
+                    sublabel: `${formatPercent(item.retryRate)} retry rate across ${item.reviews} reviews`,
+                  }))}
+                />
+              </Box>
+            </Stack>
+
+            <Box sx={{ width: '100%' }}>
+              <MiniBars
+                title="Language pair usage (last 30d)"
+                items={data.studyAnalytics.languagePairs.map((pair) => ({
+                  label: `${pair.uiLanguageCode} -> ${pair.learningLanguageCode}`,
+                  value: pair.reviews,
+                  caption: `${pair.learners.toLocaleString()} learners`,
+                }))}
+                emptyText="Language-pair analytics will populate after new review events are recorded."
+              />
+            </Box>
+          </Stack>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent>
           <Typography variant="h6" gutterBottom>
             Vocabulary
           </Typography>
           <Stack spacing={1.5}>
-            <MiniBars title="By language" items={data.vocabulary.byLanguage.map((r) => ({ label: r.languageCode, value: r.count }))} />
-            <MiniBars title="Top sets" items={data.sets.topByItems.map((s) => ({ label: s.name, value: s.items }))} />
+            <MiniBars
+              title="By language"
+              items={data.vocabulary.byLanguage.map((row) => ({
+                label: row.languageCode,
+                value: row.count,
+              }))}
+            />
+            <MiniBars
+              title="Top sets"
+              items={data.sets.topByItems.map((set) => ({
+                label: set.name,
+                value: set.items,
+              }))}
+            />
           </Stack>
         </CardContent>
       </Card>
@@ -193,7 +338,17 @@ function MetricCard({
   );
 }
 
-function UserPie({ title = 'Users', active, pending, disabled }: { title?: string; active: number; pending: number; disabled: number }) {
+function UserPie({
+  title = 'Users',
+  active,
+  pending,
+  disabled,
+}: {
+  title?: string;
+  active: number;
+  pending: number;
+  disabled: number;
+}) {
   const data = [
     { name: 'Active', value: active, color: '#2e7d32' },
     { name: 'Pending', value: pending, color: '#f9a825' },
@@ -216,8 +371,8 @@ function UserPie({ title = 'Users', active, pending, disabled }: { title?: strin
           </ResponsiveContainer>
         </Box>
         <Stack spacing={0.5}>
-          {data.map((d) => (
-            <LegendDot key={d.name} color={d.color} label={d.name} value={d.value} />
+          {data.map((entry) => (
+            <LegendDot key={entry.name} color={entry.color} label={entry.name} value={entry.value} />
           ))}
         </Stack>
       </Stack>
@@ -238,21 +393,20 @@ function SignupChart({
   control?: React.ReactNode;
   days?: 7 | 30;
 }) {
-  // Build last N calendar days (inclusive today) to ensure empty days show as zero
   const today = new Date();
-  const fmt = (d: Date) => d.toISOString().slice(0, 10);
-  const lastN = Array.from({ length: days })
-    .map((_, idx) => {
-      const d = new Date(today);
-      d.setDate(d.getDate() - (days - 1 - idx));
-      return fmt(d);
-    });
+  const fmt = (date: Date) => date.toISOString().slice(0, 10);
+  const lastN = Array.from({ length: days }).map((_, index) => {
+    const date = new Date(today);
+    date.setDate(date.getDate() - (days - 1 - index));
+    return fmt(date);
+  });
 
   const data = lastN.map((date) => ({
     date,
-    signups: signups.find((s) => s.date === date)?.count ?? 0,
-    verified: verified?.find((v) => v.date === date)?.count ?? 0,
+    signups: signups.find((entry) => entry.date === date)?.count ?? 0,
+    verified: verified?.find((entry) => entry.date === date)?.count ?? 0,
   }));
+
   return (
     <Stack spacing={1}>
       <Stack direction="row" justifyContent="space-between" alignItems="center">
@@ -263,7 +417,7 @@ function SignupChart({
         <ResponsiveContainer>
           <RBarChart data={data} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey="date" tickFormatter={(d) => d.slice(5)} />
+            <XAxis dataKey="date" tickFormatter={(value) => value.slice(5)} />
             <YAxis allowDecimals={false} />
             <RTooltip />
             <RLegend />
@@ -276,33 +430,168 @@ function SignupChart({
   );
 }
 
-function StatRow({ label, value }: { label: string; value: string | number }) {
+function StudyActivityChart({
+  title,
+  rows,
+  totalReviews,
+  control,
+}: {
+  title: string;
+  rows: { date: string; reviews: number; activeLearners: number; completedLearners: number }[];
+  totalReviews: number;
+  control?: React.ReactNode;
+}) {
   return (
-    <Stack direction="row" justifyContent="space-between">
-      <Typography>{label}</Typography>
-      <Typography variant="body2" color="text.secondary">
-        {typeof value === 'number' ? value.toLocaleString() : value}
-      </Typography>
+    <Stack spacing={1}>
+      <Stack direction="row" justifyContent="space-between" alignItems="center">
+        <Box>
+          <Typography variant="subtitle2">{title}</Typography>
+          <Typography variant="caption" color="text.secondary">
+            {totalReviews.toLocaleString()} review events in the selected range
+          </Typography>
+        </Box>
+        {control}
+      </Stack>
+      {rows.length ? (
+        <Box sx={{ width: '100%', height: 260 }}>
+          <ResponsiveContainer>
+            <RBarChart data={rows} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="date" tickFormatter={(value) => value.slice(5)} />
+              <YAxis allowDecimals={false} />
+              <RTooltip />
+              <RLegend />
+              <Bar dataKey="reviews" name="Reviews" fill="#1976d2" radius={[3, 3, 0, 0]} />
+              <Bar dataKey="activeLearners" name="Active learners" fill="#6d4c41" radius={[3, 3, 0, 0]} />
+              <Bar dataKey="completedLearners" name="Completed learners" fill="#2e7d32" radius={[3, 3, 0, 0]} />
+            </RBarChart>
+          </ResponsiveContainer>
+        </Box>
+      ) : (
+        <EmptyAnalytics message="No study activity has been recorded yet." />
+      )}
     </Stack>
   );
 }
 
-function MiniBars({ title, items }: { title: string; items: { label: string; value: number }[] }) {
-  const max = Math.max(1, ...items.map((i) => i.value));
+function RetentionChart({
+  rows,
+}: {
+  rows: { level: string; cohortUsers: number; retainedUsers: number; retentionRate: number | null }[];
+}) {
+  const chartData = rows.map((row) => ({
+    level: row.level,
+    rate: row.retentionRate ? Number((row.retentionRate * 100).toFixed(1)) : 0,
+    cohortUsers: row.cohortUsers,
+    retainedUsers: row.retainedUsers,
+  }));
+
+  return (
+    <Stack spacing={1}>
+      <Typography variant="subtitle2">Retention by CEFR level</Typography>
+      <Typography variant="caption" color="text.secondary">
+        Prior 30-day cohort that returned during the last 7 days
+      </Typography>
+      {rows.some((row) => row.cohortUsers > 0) ? (
+        <Box sx={{ width: '100%', height: 260 }}>
+          <ResponsiveContainer>
+            <RBarChart data={chartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="level" />
+              <YAxis allowDecimals={false} unit="%" />
+              <RTooltip
+                formatter={(value: number, _name, payload) => [
+                  `${value}%`,
+                  `${payload?.payload?.retainedUsers ?? 0}/${payload?.payload?.cohortUsers ?? 0} retained`,
+                ]}
+              />
+              <Bar dataKey="rate" name="Retention rate" fill="#8e24aa" radius={[3, 3, 0, 0]} />
+            </RBarChart>
+          </ResponsiveContainer>
+        </Box>
+      ) : (
+        <EmptyAnalytics message="Retention needs at least two separate periods of review history." />
+      )}
+    </Stack>
+  );
+}
+
+function RankingList({
+  title,
+  items,
+  emptyText,
+}: {
+  title: string;
+  items: { label: string; value: string; sublabel?: string }[];
+  emptyText: string;
+}) {
+  return (
+    <Stack spacing={1}>
+      <Typography variant="subtitle2">{title}</Typography>
+      {items.length ? (
+        items.map((item) => (
+          <Paper key={item.label} variant="outlined" sx={{ p: 1.25 }}>
+            <Stack direction="row" justifyContent="space-between" spacing={2}>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
+                  {item.label}
+                </Typography>
+                {item.sublabel && (
+                  <Typography variant="caption" color="text.secondary">
+                    {item.sublabel}
+                  </Typography>
+                )}
+              </Box>
+              <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                {item.value}
+              </Typography>
+            </Stack>
+          </Paper>
+        ))
+      ) : (
+        <EmptyAnalytics message={emptyText} />
+      )}
+    </Stack>
+  );
+}
+
+function MiniBars({
+  title,
+  items,
+  emptyText,
+}: {
+  title: string;
+  items: { label: string; value: number; caption?: string }[];
+  emptyText?: string;
+}) {
+  if (!items.length) {
+    return <EmptyAnalytics title={title} message={emptyText ?? 'No analytics available yet.'} />;
+  }
+
+  const max = Math.max(1, ...items.map((item) => item.value));
   return (
     <Stack spacing={0.75}>
       <Typography variant="subtitle2">{title}</Typography>
-      {items.map((i) => (
-        <Stack key={i.label} spacing={0.25}>
-          <Stack direction="row" justifyContent="space-between">
-            <Typography variant="body2">{i.label}</Typography>
+      {items.map((item) => (
+        <Stack key={item.label} spacing={0.25}>
+          <Stack direction="row" justifyContent="space-between" spacing={1.5}>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="body2" noWrap>
+                {item.label}
+              </Typography>
+              {item.caption && (
+                <Typography variant="caption" color="text.secondary">
+                  {item.caption}
+                </Typography>
+              )}
+            </Box>
             <Typography variant="caption" color="text.secondary">
-              {i.value.toLocaleString()}
+              {item.value.toLocaleString()}
             </Typography>
           </Stack>
           <LinearProgress
             variant="determinate"
-            value={Math.min(100, (i.value / max) * 100)}
+            value={Math.min(100, (item.value / max) * 100)}
             sx={{ height: 6, borderRadius: 4 }}
           />
         </Stack>
@@ -321,4 +610,24 @@ function LegendDot({ color, label, value }: { color: string; label: string; valu
       </Typography>
     </Stack>
   );
+}
+
+function EmptyAnalytics({ title, message }: { title?: string; message: string }) {
+  return (
+    <Paper variant="outlined" sx={{ p: 1.5 }}>
+      {title && (
+        <Typography variant="subtitle2" gutterBottom>
+          {title}
+        </Typography>
+      )}
+      <Typography variant="body2" color="text.secondary">
+        {message}
+      </Typography>
+    </Paper>
+  );
+}
+
+function formatPercent(value: number | null) {
+  if (value === null || Number.isNaN(value)) return '—';
+  return `${(value * 100).toFixed(1)}%`;
 }

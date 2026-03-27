@@ -556,7 +556,7 @@ function App() {
 
   const reviewMutation = useMutation({
     mutationFn: (payload: { vocabularyId: string; outcome: ReviewOutcome }) =>
-      recordReview({ ...payload, userId }),
+      recordReview({ ...payload, userId, lang: language, learningLang }),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ['daily', level, userId, language, learningLang] }),
     onError: (error: unknown) => {

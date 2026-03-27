@@ -24,6 +24,51 @@ export type StatsResponse = {
     successRate7d: number | null;
     activeReviewers24h: number;
   };
+  studyAnalytics: {
+    overview: {
+      activeLearners24h: number;
+      activeLearners7d: number;
+      activeLearners30d: number;
+      completionRate7d: number | null;
+      passRate7d: number | null;
+    };
+    activity30d: {
+      date: string;
+      reviews: number;
+      activeLearners: number;
+      completedLearners: number;
+    }[];
+    hardestWords: {
+      vocabularyId: string;
+      word: string;
+      level: string;
+      languageCode: string;
+      reviews: number;
+      retries: number;
+      retryRate: number;
+    }[];
+    mostFailedCards: {
+      vocabularyId: string;
+      word: string;
+      level: string;
+      languageCode: string;
+      reviews: number;
+      retries: number;
+      retryRate: number;
+    }[];
+    retentionByLevel: {
+      level: string;
+      cohortUsers: number;
+      retainedUsers: number;
+      retentionRate: number | null;
+    }[];
+    languagePairs: {
+      uiLanguageCode: string;
+      learningLanguageCode: string;
+      reviews: number;
+      learners: number;
+    }[];
+  };
   verifications: { sent7d: number; verified7d: number; pending: number };
   sets: { total: number; topByItems: { setId: string; name: string; items: number }[] };
   generatedAt: string;

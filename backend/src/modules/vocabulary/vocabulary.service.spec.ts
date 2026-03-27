@@ -20,6 +20,9 @@ describe('VocabularyService', () => {
       findUnique: jest.fn(),
       upsert: jest.fn(),
     },
+    reviewEvent: {
+      create: jest.fn(),
+    },
     studySetting: {
       findUnique: jest.fn(),
     },
@@ -158,6 +161,7 @@ describe('VocabularyService', () => {
       reviewOutcome: ReviewOutcome.RETRY,
       visits: 2,
     });
+    (prisma.reviewEvent.create as jest.Mock).mockResolvedValue({ id: 're-1' });
     (prisma.vocabulary.update as jest.Mock).mockResolvedValue(undefined);
 
     const result = await service.recordReview({

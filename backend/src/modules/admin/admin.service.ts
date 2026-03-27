@@ -39,6 +39,12 @@ export class AdminService {
       verificationsPending,
       setTotals,
       setItemsTop,
+      studyActivity30d,
+      studySummary30d,
+      hardestWords,
+      mostFailedCards,
+      retentionByLevel,
+      languagePairs,
     ] = await Promise.all([
       this.prisma.user.count({ where: { role: UserRole.USER, status: UserStatus.ACTIVE } }),
       this.prisma.user.count({ where: { status: UserStatus.ACTIVE } }),
@@ -101,6 +107,173 @@ export class AdminService {
         ORDER BY items DESC
         LIMIT 5
       `,
+      this.prisma.$queryRaw<
+        {
+          date: string;
+          reviews: bigint;
+          activeLearners: bigint;
+          completedLearners: bigint;
+        }[]
+      >`
+        SELECT
+          to_char(("reviewedAt" AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') as date,
+          count(*)::bigint as reviews,
+          count(DISTINCT COALESCE("userId"::text, "guestId"))::bigint as "activeLearners",
+          count(
+            DISTINCT CASE
+              WHEN outcome = 'PASS' THEN COALESCE("userId"::text, "guestId")
+              ELSE NULL
+            END
+          )::bigint as "completedLearners"
+        FROM "ReviewEvent"
+        WHERE "reviewedAt" >= now() - interval '30 days'
+        GROUP BY 1
+        ORDER BY 1
+      `,
+      this.prisma.$queryRaw<
+        {
+          activeLearners24h: bigint;
+          activeLearners7d: bigint;
+          activeLearners30d: bigint;
+          completedLearners7d: bigint;
+        }[]
+      >`
+        SELECT
+          count(
+            DISTINCT CASE
+              WHEN "reviewedAt" >= now() - interval '1 day' THEN COALESCE("userId"::text, "guestId")
+              ELSE NULL
+            END
+          )::bigint as "activeLearners24h",
+          count(
+            DISTINCT CASE
+              WHEN "reviewedAt" >= now() - interval '7 days' THEN COALESCE("userId"::text, "guestId")
+              ELSE NULL
+            END
+          )::bigint as "activeLearners7d",
+          count(DISTINCT COALESCE("userId"::text, "guestId"))::bigint as "activeLearners30d",
+          count(
+            DISTINCT CASE
+              WHEN "reviewedAt" >= now() - interval '7 days' AND outcome = 'PASS'
+                THEN COALESCE("userId"::text, "guestId")
+              ELSE NULL
+            END
+          )::bigint as "completedLearners7d"
+        FROM "ReviewEvent"
+        WHERE "reviewedAt" >= now() - interval '30 days'
+      `,
+      this.prisma.$queryRaw<
+        {
+          vocabularyId: string;
+          word: string;
+          level: string;
+          languageCode: string;
+          reviews: bigint;
+          retries: bigint;
+          retryRate: number;
+        }[]
+      >`
+        SELECT
+          v.id as "vocabularyId",
+          v.word,
+          v.level::text as level,
+          v."languageCode" as "languageCode",
+          count(*)::bigint as reviews,
+          count(*) FILTER (WHERE e.outcome = 'RETRY')::bigint as retries,
+          round(
+            (count(*) FILTER (WHERE e.outcome = 'RETRY'))::numeric / GREATEST(count(*), 1),
+            4
+          ) as "retryRate"
+        FROM "ReviewEvent" e
+        JOIN "Vocabulary" v ON v.id = e."vocabularyId"
+        WHERE e."reviewedAt" >= now() - interval '30 days'
+        GROUP BY v.id, v.word, v.level, v."languageCode"
+        HAVING count(*) >= 3
+        ORDER BY "retryRate" DESC, reviews DESC, retries DESC
+        LIMIT 5
+      `,
+      this.prisma.$queryRaw<
+        {
+          vocabularyId: string;
+          word: string;
+          level: string;
+          languageCode: string;
+          reviews: bigint;
+          retries: bigint;
+          retryRate: number;
+        }[]
+      >`
+        SELECT
+          v.id as "vocabularyId",
+          v.word,
+          v.level::text as level,
+          v."languageCode" as "languageCode",
+          count(*)::bigint as reviews,
+          count(*) FILTER (WHERE e.outcome = 'RETRY')::bigint as retries,
+          round(
+            (count(*) FILTER (WHERE e.outcome = 'RETRY'))::numeric / GREATEST(count(*), 1),
+            4
+          ) as "retryRate"
+        FROM "ReviewEvent" e
+        JOIN "Vocabulary" v ON v.id = e."vocabularyId"
+        WHERE e."reviewedAt" >= now() - interval '30 days'
+        GROUP BY v.id, v.word, v.level, v."languageCode"
+        HAVING count(*) >= 2
+        ORDER BY retries DESC, "retryRate" DESC, reviews DESC
+        LIMIT 5
+      `,
+      this.prisma.$queryRaw<
+        { level: string; cohortUsers: bigint; retainedUsers: bigint }[]
+      >`
+        WITH prior AS (
+          SELECT DISTINCT "vocabularyLevel"::text as level, "userId"
+          FROM "ReviewEvent"
+          WHERE "userId" IS NOT NULL
+            AND "reviewedAt" >= now() - interval '30 days'
+            AND "reviewedAt" < now() - interval '7 days'
+        ),
+        recent AS (
+          SELECT DISTINCT "vocabularyLevel"::text as level, "userId"
+          FROM "ReviewEvent"
+          WHERE "userId" IS NOT NULL
+            AND "reviewedAt" >= now() - interval '7 days'
+        )
+        SELECT
+          lvl.level,
+          count(prior."userId")::bigint as "cohortUsers",
+          count(recent."userId")::bigint as "retainedUsers"
+        FROM (VALUES ('A1'), ('A2'), ('B1'), ('B2'), ('C1'), ('C2')) AS lvl(level)
+        LEFT JOIN prior ON prior.level = lvl.level
+        LEFT JOIN recent ON recent.level = lvl.level AND recent."userId" = prior."userId"
+        GROUP BY lvl.level
+        ORDER BY CASE lvl.level
+          WHEN 'A1' THEN 1
+          WHEN 'A2' THEN 2
+          WHEN 'B1' THEN 3
+          WHEN 'B2' THEN 4
+          WHEN 'C1' THEN 5
+          ELSE 6
+        END
+      `,
+      this.prisma.$queryRaw<
+        {
+          uiLanguageCode: string;
+          learningLanguageCode: string;
+          reviews: bigint;
+          learners: bigint;
+        }[]
+      >`
+        SELECT
+          COALESCE(NULLIF("uiLanguageCode", ''), 'unknown') as "uiLanguageCode",
+          "learningLanguageCode",
+          count(*)::bigint as reviews,
+          count(DISTINCT COALESCE("userId"::text, "guestId"))::bigint as learners
+        FROM "ReviewEvent"
+        WHERE "reviewedAt" >= now() - interval '30 days'
+        GROUP BY 1, 2
+        ORDER BY reviews DESC, learners DESC
+        LIMIT 6
+      `,
     ]);
 
     const reviewSuccessRate7d = reviews7d > 0 ? Number(passes7d) / Number(reviews7d) : null;
@@ -116,6 +289,57 @@ export class AdminService {
       setId: r.setId,
       name: r.name,
       items: Number(r.items),
+    }));
+    const studySummary = studySummary30d[0] ?? {
+      activeLearners24h: BigInt(0),
+      activeLearners7d: BigInt(0),
+      activeLearners30d: BigInt(0),
+      completedLearners7d: BigInt(0),
+    };
+    const completionRate7d =
+      Number(studySummary.activeLearners7d) > 0
+        ? Number(studySummary.completedLearners7d) / Number(studySummary.activeLearners7d)
+        : null;
+    const studyActivityNormalized = studyActivity30d.map((row) => ({
+      date: row.date,
+      reviews: Number(row.reviews),
+      activeLearners: Number(row.activeLearners),
+      completedLearners: Number(row.completedLearners),
+    }));
+    const hardestWordsNormalized = hardestWords.map((row) => ({
+      vocabularyId: row.vocabularyId,
+      word: row.word,
+      level: row.level,
+      languageCode: row.languageCode,
+      reviews: Number(row.reviews),
+      retries: Number(row.retries),
+      retryRate: Number(row.retryRate),
+    }));
+    const mostFailedCardsNormalized = mostFailedCards.map((row) => ({
+      vocabularyId: row.vocabularyId,
+      word: row.word,
+      level: row.level,
+      languageCode: row.languageCode,
+      reviews: Number(row.reviews),
+      retries: Number(row.retries),
+      retryRate: Number(row.retryRate),
+    }));
+    const retentionByLevelNormalized = retentionByLevel.map((row) => {
+      const cohortUsers = Number(row.cohortUsers);
+      const retainedUsers = Number(row.retainedUsers);
+
+      return {
+        level: row.level,
+        cohortUsers,
+        retainedUsers,
+        retentionRate: cohortUsers > 0 ? retainedUsers / cohortUsers : null,
+      };
+    });
+    const languagePairsNormalized = languagePairs.map((row) => ({
+      uiLanguageCode: row.uiLanguageCode,
+      learningLanguageCode: row.learningLanguageCode,
+      reviews: Number(row.reviews),
+      learners: Number(row.learners),
     }));
 
     return {
@@ -141,6 +365,20 @@ export class AdminService {
         last7d: reviews7d,
         successRate7d: reviewSuccessRate7d,
         activeReviewers24h: Number(activeReviewers24h._count.userId ?? 0),
+      },
+      studyAnalytics: {
+        overview: {
+          activeLearners24h: Number(studySummary.activeLearners24h),
+          activeLearners7d: Number(studySummary.activeLearners7d),
+          activeLearners30d: Number(studySummary.activeLearners30d),
+          completionRate7d,
+          passRate7d: reviewSuccessRate7d,
+        },
+        activity30d: studyActivityNormalized,
+        hardestWords: hardestWordsNormalized,
+        mostFailedCards: mostFailedCardsNormalized,
+        retentionByLevel: retentionByLevelNormalized,
+        languagePairs: languagePairsNormalized,
       },
       verifications: {
         sent7d: verificationsSent7d,
