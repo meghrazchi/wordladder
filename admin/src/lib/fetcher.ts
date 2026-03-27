@@ -16,6 +16,17 @@ export async function api<T>(path: string, init: RequestInit = {}) {
     }
     throw new Error('Unauthorized');
   }
+  if (res.status === 403) {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('admin_access');
+      window.dispatchEvent(
+        new CustomEvent('admin:access-denied', {
+          detail: { message: 'Admin access is required to use the dashboard.' },
+        }),
+      );
+    }
+    throw new Error('Admin access is required to use the dashboard.');
+  }
   if (!res.ok) throw new Error(await res.text());
   return res.json() as Promise<T>;
 }
