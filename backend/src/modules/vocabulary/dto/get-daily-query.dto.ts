@@ -40,4 +40,11 @@ export class GetDailyQueryDto {
   @IsString()
   @Length(2, 5)
   learningLang?: string;
+
+  @ApiPropertyOptional({ description: 'Optional vocabulary set filter', format: 'uuid' })
+  @IsOptional()
+  @Matches(/^[0-9a-fA-F-]{36}$/, {
+    message: 'setId must be a UUID',
+  })
+  setId?: string;
 }

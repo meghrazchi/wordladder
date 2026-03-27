@@ -55,7 +55,7 @@ import {
   fetchSettings,
   saveSettings,
 } from './api/vocabulary'
-import { getLanguages } from './api/config'
+import { getLanguages, getStudyConfig, type FeaturedSet, type StudyConfig } from './api/config'
 import { getStats } from './api/stats'
 import { forgotPassword, login, loginWithGoogle, register, resetPassword, verifyEmail, type TokenPair } from './api/auth'
 import type { DailyStudyResponse, ReviewOutcome, StudySettings, VocabularyCard } from './api/vocabulary'
@@ -127,6 +127,7 @@ function App() {
     message: '',
     severity: 'info',
   })
+  const [selectedSetId, setSelectedSetId] = useState('')
   const tt = useCallback((key: Parameters<typeof t>[1]) => t(language as any, key), [language])
   const theme = useTheme()
   const isSmallScreen = useMediaQuery(theme.breakpoints.down('sm'))
@@ -304,21 +305,67 @@ function App() {
     staleTime: 5 * 60_000,
   })
 
-  const [availableLanguages, setAvailableLanguages] = useState(LANG_OPTIONS)
+  const { data: studyConfig } = useQuery<StudyConfig>({
+    queryKey: ['study-config'],
+    queryFn: getStudyConfig,
+    staleTime: 5 * 60_000,
+  })
+
+  const [availableLearningLanguages, setAvailableLearningLanguages] = useState(LANG_OPTIONS)
+  const availableLevels = useMemo(
+    () => (studyConfig?.enabledLevels?.length ? studyConfig.enabledLevels : CEFR_LEVELS),
+    [studyConfig],
+  )
+  const featuredSets = studyConfig?.featuredSets ?? []
+  const maxDailyWordsAllowed = (userId?.startsWith('g-') ? studyConfig?.guestDailyNewWords : studyConfig?.maxDailyNewWords) ?? 50
+  const selectedFeaturedSet = useMemo(
+    () => featuredSets.find((set) => set.id === selectedSetId),
+    [featuredSets, selectedSetId],
+  )
 
   useEffect(() => {
     if (!languageConfig) return
     const active = languageConfig.filter((lang) => lang.active) as typeof LANG_OPTIONS
     if (active.length) {
-      setAvailableLanguages(active)
-      if (!active.find((l) => l.code === language)) {
-        setLanguage(active[0].code)
-      }
+      setAvailableLearningLanguages(active)
       if (!active.find((l) => l.code === learningLang)) {
         setLearningLang(active[0].code)
       }
     }
-  }, [languageConfig, language, learningLang, setLanguage, setLearningLang])
+  }, [languageConfig, learningLang, setLearningLang])
+
+  useEffect(() => {
+    if (!availableLevels.length) return
+    if (!availableLevels.includes(level)) {
+      setLevel(availableLevels[0])
+    }
+  }, [availableLevels, level, setLevel])
+
+  useEffect(() => {
+    if (!availableLevels.length) return
+    if (!availableLevels.includes(authFields.level as (typeof availableLevels)[number])) {
+      setAuthFields((current) => ({ ...current, level: availableLevels[0] }))
+    }
+  }, [authFields.level, availableLevels])
+
+  useEffect(() => {
+    if (!selectedSetId) return
+    if (!featuredSets.some((set) => set.id === selectedSetId)) {
+      setSelectedSetId('')
+    }
+  }, [featuredSets, selectedSetId])
+
+  useEffect(() => {
+    if (selectedFeaturedSet && selectedFeaturedSet.languageCode !== learningLang) {
+      setSelectedSetId('')
+    }
+  }, [learningLang, selectedFeaturedSet])
+
+  useEffect(() => {
+    if (dailyWords > maxDailyWordsAllowed) {
+      setDailyWords(maxDailyWordsAllowed)
+    }
+  }, [dailyWords, maxDailyWordsAllowed, setDailyWords])
 
   useEffect(() => {
     document.documentElement.dir = getDirection(language)
@@ -359,6 +406,24 @@ function App() {
     setShowRegistrationPrompt(false)
     setShowAuthModal(true)
   }, [])
+
+  const applyFeaturedSet = useCallback(
+    (set?: FeaturedSet) => {
+      if (!set) {
+        setSelectedSetId('')
+        return
+      }
+
+      setSelectedSetId((current) => (current === set.id ? '' : set.id))
+      if (set.languageCode && set.languageCode !== learningLang) {
+        setLearningLang(set.languageCode)
+      }
+      if (set.levelHint && availableLevels.includes(set.levelHint)) {
+        setLevel(set.levelHint)
+      }
+    },
+    [availableLevels, learningLang, setLearningLang, setLevel],
+  )
 
   const renderGoogleButton = useCallback(() => {
     if (!googleButtonRef.current || !window.google?.accounts.id) {
@@ -511,8 +576,16 @@ function App() {
   })
 
   const { data: studyData, isLoading: studyLoading } = useQuery<DailyStudyResponse>({
-    queryKey: ['daily', level, userId, language, learningLang],
-    queryFn: () => getDailyDeck({ level, userId, limit: dailyWords, lang: language, learningLang }),
+    queryKey: ['daily', level, userId, language, learningLang, selectedSetId],
+    queryFn: () =>
+      getDailyDeck({
+        level,
+        userId,
+        limit: dailyWords,
+        lang: language,
+        learningLang,
+        setId: selectedSetId || undefined,
+      }),
     enabled: hydrated,
     staleTime: 60_000,
   })
@@ -944,7 +1017,7 @@ function App() {
                       value={language}
                       onChange={(event) => setLanguage(event.target.value as any)}
                     >
-                      {availableLanguages.map((lang) => (
+                      {LANG_OPTIONS.map((lang) => (
                         <MenuItem key={lang.code} value={lang.code}>
                           {lang.label}
                         </MenuItem>
@@ -959,7 +1032,7 @@ function App() {
                       value={learningLang}
                       onChange={(event) => setLearningLang(event.target.value as any)}
                     >
-                      {availableLanguages.map((lang) => (
+                      {availableLearningLanguages.map((lang) => (
                         <MenuItem key={lang.code} value={lang.code}>
                           {lang.label}
                         </MenuItem>
@@ -1027,7 +1100,7 @@ function App() {
                     value={language}
                     onChange={(event) => setLanguage(event.target.value as any)}
                   >
-                    {availableLanguages.map((lang) => (
+                    {LANG_OPTIONS.map((lang) => (
                       <MenuItem key={lang.code} value={lang.code}>
                         {lang.label}
                       </MenuItem>
@@ -1042,7 +1115,7 @@ function App() {
                     value={learningLang}
                     onChange={(event) => setLearningLang(event.target.value as any)}
                   >
-                    {availableLanguages.map((lang) => (
+                    {availableLearningLanguages.map((lang) => (
                       <MenuItem key={lang.code} value={lang.code}>
                         {lang.label}
                       </MenuItem>
@@ -1167,6 +1240,28 @@ function App() {
                       <Button variant="contained" color="primary" onClick={openLoginModal}>
                         {tt('registerLogin')}
                       </Button>
+                      {featuredSets.length > 0 && (
+                        <Stack spacing={1}>
+                          <Typography variant="subtitle2">Featured decks</Typography>
+                          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                            <Chip
+                              label="All cards"
+                              color={selectedSetId ? 'default' : 'primary'}
+                              variant={selectedSetId ? 'outlined' : 'filled'}
+                              onClick={() => applyFeaturedSet(undefined)}
+                            />
+                            {featuredSets.map((set) => (
+                              <Chip
+                                key={set.id}
+                                label={`${set.name} (${set.itemCount})`}
+                                color={selectedSetId === set.id ? 'primary' : 'default'}
+                                variant={selectedSetId === set.id ? 'filled' : 'outlined'}
+                                onClick={() => applyFeaturedSet(set)}
+                              />
+                            ))}
+                          </Stack>
+                        </Stack>
+                      )}
                     </CardContent>
                   </Card>
                   <Card>
@@ -1197,7 +1292,7 @@ function App() {
                           label={tt('level')}
                           onChange={(event) => setLevel(event.target.value as typeof level)}
                         >
-                          {CEFR_LEVELS.map((lvl) => (
+                          {availableLevels.map((lvl) => (
                             <MenuItem key={lvl} value={lvl}>
                               {lvl}
                             </MenuItem>
@@ -1211,16 +1306,44 @@ function App() {
             value={dailyWords}
             onChange={(event) => {
               const next = Number(event.target.value || dailyWords)
-              setDailyWords(Math.min(50, Math.max(1, next)))
+              setDailyWords(Math.min(maxDailyWordsAllowed, Math.max(1, next)))
             }}
-            inputProps={{ min: 1, max: 50 }}
+            inputProps={{ min: 1, max: maxDailyWordsAllowed }}
           />
                     </Stack>
+                    {featuredSets.length > 0 && (
+                      <Stack spacing={1}>
+                        <Typography variant="subtitle2">Featured decks</Typography>
+                        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                          <Chip
+                            label="All cards"
+                            color={selectedSetId ? 'default' : 'primary'}
+                            variant={selectedSetId ? 'outlined' : 'filled'}
+                            onClick={() => applyFeaturedSet(undefined)}
+                          />
+                          {featuredSets.map((set) => (
+                            <Chip
+                              key={set.id}
+                              label={`${set.name} (${set.itemCount})`}
+                              color={selectedSetId === set.id ? 'primary' : 'default'}
+                              variant={selectedSetId === set.id ? 'filled' : 'outlined'}
+                              onClick={() => applyFeaturedSet(set)}
+                            />
+                          ))}
+                        </Stack>
+                        {selectedFeaturedSet && (
+                          <Typography variant="caption" color="text.secondary">
+                            {selectedFeaturedSet.description?.trim() ||
+                              `${selectedFeaturedSet.languageCode.toUpperCase()}${selectedFeaturedSet.levelHint ? ` • ${selectedFeaturedSet.levelHint}` : ''}`}
+                          </Typography>
+                        )}
+                      </Stack>
+                    )}
                     <Stack direction="row" spacing={1} alignItems="center">
                       <Button
                         variant="contained"
                         onClick={() => {
-                          if (dailyWords > 50) {
+                          if (dailyWords > maxDailyWordsAllowed) {
                             setToast({ open: true, message: tt('dailyWordsLimitError'), severity: 'warning' })
                             return
                           }
@@ -1420,7 +1543,7 @@ function App() {
                     value={authFields.level}
                     onChange={(e) => setAuthFields((s) => ({ ...s, level: e.target.value }))}
                   >
-                    {CEFR_LEVELS.map((lvl) => (
+                    {availableLevels.map((lvl) => (
                       <MenuItem key={lvl} value={lvl}>
                         {lvl}
                       </MenuItem>

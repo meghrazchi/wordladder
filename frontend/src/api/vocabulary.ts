@@ -79,6 +79,7 @@ type DailyParams = Partial<{
   userId: string
   lang: string
   learningLang: string
+  setId: string
 }>
 
 export function getDailyDeck(params: DailyParams) {
@@ -88,6 +89,7 @@ export function getDailyDeck(params: DailyParams) {
   if (params.userId) search.set('userId', params.userId)
   if (params.lang) search.set('lang', params.lang)
   if (params.learningLang) search.set('learningLang', params.learningLang)
+  if (params.setId) search.set('setId', params.setId)
 
   return apiFetch<DailyStudyResponse>(`/api/vocabulary/daily?${search.toString()}`)
 }

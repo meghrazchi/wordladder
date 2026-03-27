@@ -32,12 +32,28 @@ describe('VocabularyService', () => {
       upsert: jest.fn(),
     },
   } as unknown as PrismaService;
+  const appConfig = {
+    getStudyConfig: jest.fn(),
+  };
 
   let service: VocabularyService;
 
   beforeEach(() => {
     jest.resetAllMocks();
-    service = new VocabularyService(prisma);
+    appConfig.getStudyConfig.mockResolvedValue({
+      enabledLevels: [CEFRLevel.A1, CEFRLevel.A2, CEFRLevel.B1, CEFRLevel.B2, CEFRLevel.C1, CEFRLevel.C2],
+      guestLevel: CEFRLevel.A1,
+      guestDailyNewWords: 10,
+      defaultDailyNewWords: 10,
+      maxDailyNewWords: 50,
+      defaultDailyReviewLimit: 20,
+      maxDailyReviewLimit: 200,
+      retryDelayMinutes: 5,
+      passCadenceDays: [1, 3, 7, 14],
+      featuredSetIds: [],
+      featuredSets: [],
+    });
+    service = new VocabularyService(prisma, appConfig as any);
   });
 
   afterEach(() => {

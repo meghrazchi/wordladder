@@ -10,6 +10,7 @@ import {
   VocabularyTranslation,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ConfigService as AppConfigService } from '../config/config.service';
 import { GetDailyQueryDto } from './dto/get-daily-query.dto';
 import { RecordReviewDto } from './dto/record-review.dto';
 import {
@@ -23,42 +24,54 @@ import { UserStatsDto } from './dto/stats.dto';
 @Injectable()
 export class VocabularyService {
   private readonly demoEmail = 'demo@wort.app';
-  private readonly guestDailyLimit =
-    Number(process.env.GUEST_DAILY_WORDS ?? process.env.VOCAB_GUEST_DAILY_LIMIT ?? 10);
-  private readonly defaultSettings: StudySettingsDto = {
-    preferredLevel: CEFRLevel.A1,
-    dailyNewWords: 10,
-    dailyReviewLimit: 20,
-    notificationsEnabled: true,
-  };
+  private readonly allLevels: CEFRLevel[] = [
+    CEFRLevel.A1,
+    CEFRLevel.A2,
+    CEFRLevel.B1,
+    CEFRLevel.B2,
+    CEFRLevel.C1,
+    CEFRLevel.C2,
+  ];
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly appConfig: AppConfigService,
+  ) {}
 
   async getDaily(query: GetDailyQueryDto): Promise<DailyStudyResponseDto> {
     const today = new Date();
     const uiLang = query.lang ?? 'en';
     const learningLang = query.learningLang ?? 'de';
+    const studyConfig = await this.appConfig.getStudyConfig();
+    const enabledLevels = this.normalizeEnabledLevels(studyConfig.enabledLevels);
+    const guestLevel = studyConfig.guestLevel ?? enabledLevels[0] ?? CEFRLevel.A1;
 
     const isGuest = !query.userId || query.userId.startsWith('g-');
     const guestId = isGuest ? query.userId ?? undefined : undefined;
     const resolvedUserId = isGuest ? undefined : await this.resolveUserId(query.userId);
     const settings = isGuest
-      ? this.defaultSettings
+      ? {
+          ...this.buildDefaultSettings(studyConfig, guestLevel),
+          dailyNewWords: studyConfig.guestDailyNewWords,
+        }
       : await this.getSettings({
           userId: resolvedUserId,
           preferredLevel: query.level ?? undefined,
         });
-    const level = isGuest ? CEFRLevel.A1 : query.level ?? settings.preferredLevel ?? CEFRLevel.A1;
+    const requestedLevel = query.level ?? settings.preferredLevel ?? guestLevel;
+    const level = isGuest
+      ? guestLevel
+      : this.resolveAllowedLevel(requestedLevel, enabledLevels, guestLevel);
 
     const requestedLimit = query.limit ?? 24;
     const dailyLimit = isGuest
-      ? Math.max(1, Math.min(this.guestDailyLimit, requestedLimit))
+      ? Math.max(1, Math.min(studyConfig.guestDailyNewWords, requestedLimit))
       : Math.max(1, Math.min(settings.dailyNewWords ?? requestedLimit, requestedLimit));
     let availableSlots = dailyLimit;
     let seenToday = 0;
-    const registrationRequired = isGuest && !!query.level && query.level !== CEFRLevel.A1;
+    const registrationRequired = isGuest && !!query.level && query.level !== guestLevel;
     const registrationReason = registrationRequired
-      ? `Guest mode is limited to level A1. Register or log in to unlock more levels.`
+      ? `Guest mode is limited to level ${guestLevel}. Register or log in to unlock more levels.`
       : undefined;
 
     const includeProgress: Prisma.VocabularyInclude = {
@@ -122,6 +135,15 @@ export class VocabularyService {
         level,
         languageCode: learningLang,
         moderationStatus: VocabularyModerationStatus.APPROVED,
+        ...(query.setId
+          ? {
+              setItems: {
+                some: {
+                  setId: query.setId,
+                },
+              },
+            }
+          : {}),
       },
       orderBy: [{ rank: 'asc' }],
       take: availableSlots,
@@ -144,10 +166,11 @@ export class VocabularyService {
       const outcome = card.progress?.reviewOutcome;
       const nextAt = card.progress?.nextReviewAt ? new Date(card.progress.nextReviewAt) : null;
       const visits = card.progress?.visits ?? 0;
+      const passCadenceLength = studyConfig.passCadenceDays.length || 4;
 
       // Skip mastered/easy cards (no next review and enough passes)
       if (outcome === ReviewOutcome.SKIP) return false;
-      if (outcome === ReviewOutcome.PASS && !nextAt && visits > 4) return false;
+      if (outcome === ReviewOutcome.PASS && !nextAt && visits > passCadenceLength) return false;
 
       if (outcome === ReviewOutcome.PASS && nextAt && nextAt > now) return false;
       if (outcome === ReviewOutcome.RETRY && nextAt && nextAt > now) return false;
@@ -193,6 +216,7 @@ export class VocabularyService {
     const isGuest = !dto.userId || dto.userId.startsWith('g-');
     const guestId = isGuest ? dto.userId ?? undefined : undefined;
     const resolvedUserId = isGuest ? undefined : await this.resolveUserId(dto.userId);
+    const studyConfig = await this.appConfig.getStudyConfig();
     const vocabulary = await this.prisma.vocabulary.findUnique({
       where: { id: dto.vocabularyId },
     });
@@ -222,8 +246,18 @@ export class VocabularyService {
         : null;
 
     const visits = (existingProgress?.visits ?? 0) + 1;
-    const nextReviewAt = this.computeNextReview(dto.outcome, now, visits);
-    const status = this.resolveStatusFromOutcome(dto.outcome, visits);
+    const nextReviewAt = this.computeNextReview(
+      dto.outcome,
+      now,
+      visits,
+      studyConfig.retryDelayMinutes,
+      studyConfig.passCadenceDays,
+    );
+    const status = this.resolveStatusFromOutcome(
+      dto.outcome,
+      visits,
+      studyConfig.passCadenceDays.length || 4,
+    );
 
     if (!resolvedUserId && !guestId) {
       return {
@@ -294,18 +328,28 @@ export class VocabularyService {
       throw new UnauthorizedException('Settings are only available for authenticated users');
     }
 
+    const studyConfig = await this.appConfig.getStudyConfig();
+    const enabledLevels = this.normalizeEnabledLevels(studyConfig.enabledLevels);
+    const fallbackLevel = this.resolveAllowedLevel(
+      query.preferredLevel ?? enabledLevels[0] ?? CEFRLevel.A1,
+      enabledLevels,
+      enabledLevels[0] ?? CEFRLevel.A1,
+    );
+
     const settings = await this.prisma.studySetting.findUnique({
       where: { userId: query.userId },
     });
 
     if (!settings) {
-      return {
-        ...this.defaultSettings,
-        preferredLevel: query.preferredLevel ?? this.defaultSettings.preferredLevel,
-      };
+      return this.buildDefaultSettings(studyConfig, fallbackLevel);
     }
 
-    return settings;
+    return {
+      preferredLevel: this.resolveAllowedLevel(settings.preferredLevel, enabledLevels, fallbackLevel),
+      dailyNewWords: this.clamp(settings.dailyNewWords, 1, studyConfig.maxDailyNewWords),
+      dailyReviewLimit: this.clamp(settings.dailyReviewLimit, 1, studyConfig.maxDailyReviewLimit),
+      notificationsEnabled: settings.notificationsEnabled,
+    };
   }
 
   async upsertSettings(dto: UpsertSettingsDto): Promise<StudySettingsDto> {
@@ -313,20 +357,26 @@ export class VocabularyService {
       throw new UnauthorizedException('Settings are only available for authenticated users');
     }
     const resolvedUserId = await this.resolveUserId(dto.userId);
+    const studyConfig = await this.appConfig.getStudyConfig();
+    const enabledLevels = this.normalizeEnabledLevels(studyConfig.enabledLevels);
+    const fallbackLevel = enabledLevels[0] ?? CEFRLevel.A1;
+    const preferredLevel = this.resolveAllowedLevel(dto.preferredLevel, enabledLevels, fallbackLevel);
+    const dailyNewWords = this.clamp(dto.dailyNewWords, 1, studyConfig.maxDailyNewWords);
+    const dailyReviewLimit = this.clamp(dto.dailyReviewLimit, 1, studyConfig.maxDailyReviewLimit);
 
     const saved = await this.prisma.studySetting.upsert({
       where: { userId: resolvedUserId },
       update: {
-        preferredLevel: dto.preferredLevel,
-        dailyNewWords: dto.dailyNewWords,
-        dailyReviewLimit: dto.dailyReviewLimit,
+        preferredLevel,
+        dailyNewWords,
+        dailyReviewLimit,
         notificationsEnabled: dto.notificationsEnabled,
       },
       create: {
         userId: resolvedUserId,
-        preferredLevel: dto.preferredLevel,
-        dailyNewWords: dto.dailyNewWords,
-        dailyReviewLimit: dto.dailyReviewLimit,
+        preferredLevel,
+        dailyNewWords,
+        dailyReviewLimit,
         notificationsEnabled: dto.notificationsEnabled,
       },
     });
@@ -363,17 +413,17 @@ export class VocabularyService {
     outcome: ReviewOutcome,
     now: Date,
     visits: number,
+    retryDelayMinutes: number,
+    passCadenceDays: number[],
   ): Date | null {
     if (outcome === ReviewOutcome.RETRY) {
-      // Quick retry after a short break
-      return new Date(now.getTime() + 5 * 60 * 1000);
+      return new Date(now.getTime() + retryDelayMinutes * 60 * 1000);
     }
 
     if (outcome === ReviewOutcome.PASS) {
-      const cadence = [1, 3, 7, 14]; // days
+      const cadence = passCadenceDays.length ? passCadenceDays : [1, 3, 7, 14];
       const stage = Math.min(visits - 1, cadence.length - 1);
       if (visits > cadence.length) {
-        // mastered; no further scheduling
         return null;
       }
       return new Date(now.getTime() + cadence[stage] * 24 * 60 * 60 * 1000);
@@ -385,6 +435,7 @@ export class VocabularyService {
   private resolveStatusFromOutcome(
     outcome: ReviewOutcome,
     visits: number,
+    passCadenceLength: number,
   ): StudyStatus {
     if (outcome === ReviewOutcome.RETRY) {
       return StudyStatus.DUE;
@@ -394,9 +445,34 @@ export class VocabularyService {
       return StudyStatus.MASTERED;
     }
 
-    // PASS
-    const mastered = visits > 4; // after 14-day stage
+    const mastered = visits > passCadenceLength;
     return mastered ? StudyStatus.MASTERED : StudyStatus.IN_REVIEW;
+  }
+
+  private buildDefaultSettings(
+    studyConfig: Awaited<ReturnType<AppConfigService['getStudyConfig']>>,
+    preferredLevel: CEFRLevel,
+  ): StudySettingsDto {
+    return {
+      preferredLevel,
+      dailyNewWords: studyConfig.defaultDailyNewWords,
+      dailyReviewLimit: studyConfig.defaultDailyReviewLimit,
+      notificationsEnabled: true,
+    };
+  }
+
+  private normalizeEnabledLevels(levels: CEFRLevel[]) {
+    const enabled = new Set(levels);
+    const ordered = this.allLevels.filter((level) => enabled.has(level));
+    return ordered.length ? ordered : [CEFRLevel.A1];
+  }
+
+  private resolveAllowedLevel(level: CEFRLevel, enabledLevels: CEFRLevel[], fallback: CEFRLevel) {
+    return enabledLevels.includes(level) ? level : fallback;
+  }
+
+  private clamp(value: number, min: number, max: number) {
+    return Math.max(min, Math.min(max, value));
   }
 
   private toCardDto(

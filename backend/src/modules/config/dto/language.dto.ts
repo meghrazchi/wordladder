@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsString, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsOptional, IsString, ValidateNested } from 'class-validator';
 
 export class LanguageDto {
   @ApiProperty({ example: 'en' })
@@ -16,6 +16,10 @@ export class LanguageDto {
 export class LanguageUpdateItemDto {
   @IsString()
   code!: string;
+
+  @IsOptional()
+  @IsString()
+  label?: string;
 
   @IsBoolean()
   active!: boolean;

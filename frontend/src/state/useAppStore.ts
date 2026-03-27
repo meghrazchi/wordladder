@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { CEFRLevel } from '../api/vocabulary'
+import type { SupportedLanguage } from '../i18n'
 
 type AppState = {
   username: string
@@ -9,8 +10,8 @@ type AppState = {
   userId?: string
   level: CEFRLevel
   dailyWords: number
-  language: 'en' | 'de' | 'fa'
-  learningLang: 'en' | 'de' | 'fa'
+  language: SupportedLanguage
+  learningLang: string
   lastSyncedAt?: string
   accessToken?: string
   refreshToken?: string
