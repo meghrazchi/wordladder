@@ -234,7 +234,7 @@ function App() {
       const token = url.searchParams.get('token')
       if (token) {
         setVerifyMessage(tt('loading'))
-        verifyEmail(token)
+        verifyEmail(token, userId?.startsWith('g-') ? userId : undefined)
           .then((res) => {
             setVerifyMessage(res.message ?? 'Email verified.')
             setVerifyError(null)
@@ -283,7 +283,7 @@ function App() {
     } else {
       setResetToken(null)
     }
-  }, [applyAuthenticatedSession, extractError, tt])
+  }, [applyAuthenticatedSession, extractError, tt, userId])
 
   useEffect(() => {
     if (!hydrated) return
@@ -338,7 +338,10 @@ function App() {
       try {
         setAuthError(null)
         setAuthLoading(true)
-        const tokens = await loginWithGoogle({ idToken: credential })
+        const tokens = await loginWithGoogle({
+          idToken: credential,
+          guestId: userId?.startsWith('g-') ? userId : undefined,
+        })
         applyAuthenticatedSession(tokens)
       } catch (error) {
         const message = extractError(error)
@@ -347,7 +350,7 @@ function App() {
         setAuthLoading(false)
       }
     },
-    [applyAuthenticatedSession, extractError, tt],
+    [applyAuthenticatedSession, extractError, tt, userId],
   )
 
   const openLoginModal = useCallback(() => {
@@ -607,7 +610,11 @@ function App() {
       setAuthLoading(true)
 
       if (authTab === 'login') {
-        const tokens = await login({ email: authFields.email, password: authFields.password })
+        const tokens = await login({
+          email: authFields.email,
+          password: authFields.password,
+          guestId: userId?.startsWith('g-') ? userId : undefined,
+        })
         applyAuthenticatedSession(tokens)
         return
       }
@@ -618,6 +625,7 @@ function App() {
         email: authFields.email,
         password: authFields.password,
         level: authFields.level as typeof level,
+        guestId: userId?.startsWith('g-') ? userId : undefined,
       })
       setAuthError('Registration successful. Check your email to verify.')
       setAuthTab('login')
@@ -637,6 +645,7 @@ function App() {
     authTab,
     extractError,
     level,
+    userId,
   ])
 
   const handleOutcome = (outcome: ReviewOutcome) => {

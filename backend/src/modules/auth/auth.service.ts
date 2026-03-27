@@ -7,7 +7,7 @@ import { GoogleLoginDto, LoginDto } from './dto/login.dto';
 import { VerifyEmailDto, RefreshTokenDto } from './dto/verify.dto';
 import { ForgotPasswordDto, ResetPasswordDto } from './dto/forgot.dto';
 import { randomBytes, scryptSync, timingSafeEqual } from 'crypto';
-import { User, UserStatus } from '@prisma/client';
+import { ReviewOutcome, StudyStatus, User, UserStatus, VocabularyProgress } from '@prisma/client';
 import { MailerService } from '../../common/mail/mailer.service';
 import { OAuth2Client, TokenPayload } from 'google-auth-library';
 
@@ -61,6 +61,115 @@ export class AuthService {
       payload.email?.split('@')[0] ||
       'User'
     );
+  }
+
+  private isGuestId(value?: string | null): value is string {
+    return Boolean(value?.startsWith('g-'));
+  }
+
+  private latestDate(first?: Date | null, second?: Date | null) {
+    if (!first) return second ?? null;
+    if (!second) return first;
+    return first > second ? first : second;
+  }
+
+  private earliestDate(first?: Date | null, second?: Date | null) {
+    if (!first) return second ?? null;
+    if (!second) return first;
+    return first < second ? first : second;
+  }
+
+  private mergeStudyStatus(first: StudyStatus, second: StudyStatus) {
+    const priority: Record<StudyStatus, number> = {
+      DUE: 5,
+      IN_REVIEW: 4,
+      NOT_STARTED: 3,
+      PAUSED: 2,
+      MASTERED: 1,
+    };
+
+    return priority[second] > priority[first] ? second : first;
+  }
+
+  private mergeReviewOutcome(
+    existing: VocabularyProgress,
+    incoming: VocabularyProgress,
+  ): ReviewOutcome | null {
+    const existingUpdatedAt = existing.updatedAt?.getTime() ?? 0;
+    const incomingUpdatedAt = incoming.updatedAt?.getTime() ?? 0;
+
+    if (incomingUpdatedAt >= existingUpdatedAt) {
+      return incoming.reviewOutcome ?? existing.reviewOutcome ?? null;
+    }
+
+    return existing.reviewOutcome ?? incoming.reviewOutcome ?? null;
+  }
+
+  private async attachGuestProgress(user: Pick<User, 'id' | 'convertedFromGuestId'>, guestId?: string) {
+    if (!this.isGuestId(guestId)) {
+      return;
+    }
+
+    const guestProgressRows = await this.prisma.vocabularyProgress.findMany({
+      where: { guestId },
+    });
+
+    if (!guestProgressRows.length && user.convertedFromGuestId) {
+      return;
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      for (const guestProgress of guestProgressRows) {
+        const existing = await tx.vocabularyProgress.findUnique({
+          where: {
+            vocabularyId_userId: {
+              vocabularyId: guestProgress.vocabularyId,
+              userId: user.id,
+            },
+          },
+        });
+
+        if (existing) {
+          await tx.vocabularyProgress.update({
+            where: { id: existing.id },
+            data: {
+              status: this.mergeStudyStatus(existing.status, guestProgress.status),
+              lastSeenAt: this.latestDate(existing.lastSeenAt, guestProgress.lastSeenAt),
+              nextReviewAt: this.earliestDate(existing.nextReviewAt, guestProgress.nextReviewAt),
+              reviewOutcome: this.mergeReviewOutcome(existing, guestProgress),
+              visits: existing.visits + guestProgress.visits,
+            },
+          });
+          continue;
+        }
+
+        await tx.vocabularyProgress.create({
+          data: {
+            vocabularyId: guestProgress.vocabularyId,
+            userId: user.id,
+            status: guestProgress.status,
+            lastSeenAt: guestProgress.lastSeenAt,
+            nextReviewAt: guestProgress.nextReviewAt,
+            reviewOutcome: guestProgress.reviewOutcome,
+            visits: guestProgress.visits,
+          },
+        });
+      }
+
+      if (guestProgressRows.length) {
+        await tx.vocabularyProgress.deleteMany({ where: { guestId } });
+      }
+
+      if (!user.convertedFromGuestId) {
+        await tx.user.update({
+          where: { id: user.id },
+          data: {
+            convertedFromGuestId: guestId,
+            convertedAt: new Date(),
+          },
+        });
+      }
+    });
   }
 
   async forgotPassword(dto: ForgotPasswordDto) {
@@ -157,6 +266,8 @@ export class AuthService {
       );
       this.logger.log(`Registration: verification email queued to ${user.email}`);
 
+      await this.attachGuestProgress(user, registerDto.guestId);
+
       return { message: 'Registered. Check your email to verify.' };
     } catch (error: any) {
       if (error?.code === 'P2002') {
@@ -195,21 +306,23 @@ export class AuthService {
       ]);
     }
 
-    const { accessToken, refreshToken } = await this.createTokenPair(user);
-
-    await this.prisma.user.update({
+    const authenticatedUser = await this.prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date(), status: UserStatus.ACTIVE },
     });
+
+    await this.attachGuestProgress(authenticatedUser, dto.guestId);
+
+    const { accessToken, refreshToken } = await this.createTokenPair(authenticatedUser);
 
     return {
       message: alreadyUsed ? 'Email already verified. Logged in.' : 'Email verified. You are now logged in.',
       accessToken,
       refreshToken,
-      userId: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      name: user.name,
+      userId: authenticatedUser.id,
+      firstName: authenticatedUser.firstName,
+      lastName: authenticatedUser.lastName,
+      name: authenticatedUser.name,
     };
   }
 
@@ -228,12 +341,14 @@ export class AuthService {
       throw new UnauthorizedException('Please verify your email first');
     }
 
-    await this.prisma.user.update({
+    const authenticatedUser = await this.prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
     });
 
-    return this.createTokenPair(user);
+    await this.attachGuestProgress(authenticatedUser, dto.guestId);
+
+    return this.createTokenPair(authenticatedUser);
   }
 
   async loginWithGoogle(dto: GoogleLoginDto) {
@@ -303,6 +418,8 @@ export class AuthService {
         },
       });
     }
+
+    await this.attachGuestProgress(user, dto.guestId);
 
     return this.createTokenPair(user);
   }

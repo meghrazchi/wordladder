@@ -5,7 +5,7 @@ import { randomBytes } from 'crypto';
 import { AuthService } from './auth.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailerService } from '../../common/mail/mailer.service';
-import { UserStatus } from '@prisma/client';
+import { ReviewOutcome, StudyStatus, UserStatus } from '@prisma/client';
 
 const verifyIdTokenMock = jest.fn();
 
@@ -38,8 +38,18 @@ describe('AuthService', () => {
       findMany: jest.fn(),
       update: jest.fn(),
     },
-    $transaction: jest.fn(async (actions: any[]) => {
-      for (const action of actions) {
+    vocabularyProgress: {
+      findMany: jest.fn(),
+      findUnique: jest.fn(),
+      update: jest.fn(),
+      create: jest.fn(),
+      deleteMany: jest.fn(),
+    },
+    $transaction: jest.fn(async (input: any) => {
+      if (typeof input === 'function') {
+        return input(prisma);
+      }
+      for (const action of input) {
         await action;
       }
     }),
@@ -152,7 +162,17 @@ describe('AuthService', () => {
       lastName: 'User',
       name: 'Test User',
     });
-    prisma.user.update = jest.fn().mockResolvedValue(undefined);
+    prisma.user.update = jest.fn().mockResolvedValue({
+      id: 'u4',
+      email: 'user@test.com',
+      passwordHash,
+      status: UserStatus.ACTIVE,
+      role: 'USER',
+      firstName: 'Test',
+      lastName: 'User',
+      name: 'Test User',
+      convertedFromGuestId: null,
+    });
     prisma.refreshToken.create = jest.fn().mockResolvedValue({ id: 'rt1' });
     jwtService.signAsync = jest.fn().mockResolvedValue('access-token');
 
@@ -163,6 +183,95 @@ describe('AuthService', () => {
     expect(result).toEqual(
       expect.objectContaining({
         accessToken: 'access-token',
+        refreshToken: expect.any(String),
+      }),
+    );
+  });
+
+  it('transfers guest progress into an existing account on login', async () => {
+    const service = new AuthService(prisma, jwtService, config, mailer);
+    const passwordHash = (service as any).hashPassword('Pass1234');
+
+    prisma.user.findUnique = jest.fn().mockResolvedValue({
+      id: 'u7',
+      email: 'carry@test.com',
+      passwordHash,
+      status: UserStatus.ACTIVE,
+      role: 'USER',
+      firstName: 'Carry',
+      lastName: 'Over',
+      name: 'Carry Over',
+      convertedFromGuestId: null,
+    });
+    prisma.user.update = jest
+      .fn()
+      .mockResolvedValueOnce({
+        id: 'u7',
+        email: 'carry@test.com',
+        passwordHash,
+        status: UserStatus.ACTIVE,
+        role: 'USER',
+        firstName: 'Carry',
+        lastName: 'Over',
+        name: 'Carry Over',
+        convertedFromGuestId: null,
+      })
+      .mockResolvedValueOnce({
+        id: 'u7',
+        convertedFromGuestId: 'g-guest-1',
+        convertedAt: new Date('2026-01-04T12:00:00.000Z'),
+      });
+    prisma.vocabularyProgress.findMany = jest.fn().mockResolvedValue([
+      {
+        id: 'gp-1',
+        vocabularyId: 'v-1',
+        guestId: 'g-guest-1',
+        status: StudyStatus.DUE,
+        lastSeenAt: new Date('2026-01-04T10:00:00.000Z'),
+        nextReviewAt: new Date('2026-01-04T11:00:00.000Z'),
+        reviewOutcome: ReviewOutcome.RETRY,
+        visits: 3,
+        updatedAt: new Date('2026-01-04T10:00:00.000Z'),
+      },
+    ]);
+    prisma.vocabularyProgress.findUnique = jest.fn().mockResolvedValue(null);
+    prisma.vocabularyProgress.create = jest.fn().mockResolvedValue({ id: 'created-progress' });
+    prisma.vocabularyProgress.deleteMany = jest.fn().mockResolvedValue({ count: 1 });
+    prisma.refreshToken.create = jest.fn().mockResolvedValue({ id: 'rt-login-convert' });
+    jwtService.signAsync = jest.fn().mockResolvedValue('carry-access-token');
+
+    const result = await service.login({
+      email: 'carry@test.com',
+      password: 'Pass1234',
+      guestId: 'g-guest-1',
+    });
+
+    expect(prisma.vocabularyProgress.findMany).toHaveBeenCalledWith({
+      where: { guestId: 'g-guest-1' },
+    });
+    expect(prisma.vocabularyProgress.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          vocabularyId: 'v-1',
+          userId: 'u7',
+          visits: 3,
+        }),
+      }),
+    );
+    expect(prisma.vocabularyProgress.deleteMany).toHaveBeenCalledWith({
+      where: { guestId: 'g-guest-1' },
+    });
+    expect(prisma.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'u7' },
+        data: expect.objectContaining({
+          convertedFromGuestId: 'g-guest-1',
+        }),
+      }),
+    );
+    expect(result).toEqual(
+      expect.objectContaining({
+        accessToken: 'carry-access-token',
         refreshToken: expect.any(String),
       }),
     );

@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { CEFRLevel, UserRole } from '@prisma/client';
-import { IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MinLength } from 'class-validator';
 
 export class RegisterDto {
   @ApiProperty()
@@ -31,4 +31,10 @@ export class RegisterDto {
   @IsOptional()
   @IsEnum(UserRole)
   role?: UserRole;
+
+  @ApiProperty({ required: false, description: 'Guest id to convert guest progress into the account' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^g-[A-Za-z0-9-]+$/, { message: 'guestId must start with g-' })
+  guestId?: string;
 }

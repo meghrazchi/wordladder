@@ -155,26 +155,145 @@ export class AdminService {
     };
   }
 
-  async listUsers(skip = 0, take = 20) {
+  async getUsersSummary() {
+    const [
+      total,
+      active,
+      pendingVerification,
+      disabled,
+      converted,
+      passwordUsers,
+      googleUsers,
+      hybridUsers,
+      progressRows,
+    ] = await Promise.all([
+      this.prisma.user.count(),
+      this.prisma.user.count({ where: { status: UserStatus.ACTIVE } }),
+      this.prisma.user.count({ where: { status: UserStatus.PENDING_VERIFICATION } }),
+      this.prisma.user.count({ where: { status: UserStatus.DISABLED } }),
+      this.prisma.user.count({ where: { convertedFromGuestId: { not: null } } }),
+      this.prisma.user.count({
+        where: {
+          passwordHash: { not: null },
+          googleSubject: null,
+        },
+      }),
+      this.prisma.user.count({
+        where: {
+          passwordHash: null,
+          googleSubject: { not: null },
+        },
+      }),
+      this.prisma.user.count({
+        where: {
+          passwordHash: { not: null },
+          googleSubject: { not: null },
+        },
+      }),
+      this.prisma.vocabularyProgress.count({
+        where: {
+          userId: { not: null },
+        },
+      }),
+    ]);
+
+    return {
+      total,
+      active,
+      pendingVerification,
+      disabled,
+      converted,
+      authMethods: {
+        password: passwordUsers,
+        google: googleUsers,
+        hybrid: hybridUsers,
+      },
+      progressRows,
+    };
+  }
+
+  async listUsers(
+    skip = 0,
+    take = 20,
+    query?: string,
+    status?: string,
+    authMethod?: string,
+    convertedOnly?: string,
+  ) {
+    const where: any = {};
+
+    if (query) {
+      where.OR = [
+        { email: { contains: query, mode: 'insensitive' } },
+        { firstName: { contains: query, mode: 'insensitive' } },
+        { lastName: { contains: query, mode: 'insensitive' } },
+        { name: { contains: query, mode: 'insensitive' } },
+        { convertedFromGuestId: { contains: query, mode: 'insensitive' } },
+      ];
+    }
+
+    if (status) {
+      where.status = this.parseUserStatus(status);
+    }
+
+    if (authMethod) {
+      Object.assign(where, this.resolveUserAuthWhere(authMethod));
+    }
+
+    if (this.coerceBooleanFlag(convertedOnly)) {
+      where.convertedFromGuestId = { not: null };
+    }
+
     const [items, total] = await Promise.all([
       this.prisma.user.findMany({
-        orderBy: { createdAt: 'desc' },
+        where,
+        orderBy: [{ lastLoginAt: 'desc' }, { createdAt: 'desc' }],
         skip,
         take,
         select: {
           id: true,
           email: true,
+          name: true,
           firstName: true,
           lastName: true,
           role: true,
           status: true,
           createdAt: true,
+          registeredAt: true,
           lastLoginAt: true,
+          convertedFromGuestId: true,
+          convertedAt: true,
+          passwordHash: true,
+          googleSubject: true,
+          _count: {
+            select: {
+              progresses: true,
+            },
+          },
         },
       }),
-      this.prisma.user.count(),
+      this.prisma.user.count({ where }),
     ]);
-    return { total, items };
+
+    return {
+      total,
+      items: items.map((item) => ({
+        id: item.id,
+        email: item.email,
+        name: item.name,
+        firstName: item.firstName,
+        lastName: item.lastName,
+        role: item.role,
+        status: item.status,
+        createdAt: item.createdAt,
+        registeredAt: item.registeredAt,
+        lastLoginAt: item.lastLoginAt,
+        convertedFromGuestId: item.convertedFromGuestId,
+        convertedAt: item.convertedAt,
+        progressCount: item._count.progresses,
+        authMethod: this.resolveUserAuthMethod(item.passwordHash, item.googleSubject),
+      })),
+    };
   }
 
   async updateUserStatus(id: string, status: UserStatus) {
@@ -210,10 +329,33 @@ export class AdminService {
     if (!user) throw new BadRequestException('User not found');
     await this.prisma.$transaction(async (tx) => {
       await tx.emailVerification.deleteMany({ where: { userId: id } });
+      await tx.refreshToken.deleteMany({ where: { userId: id } });
+      await tx.vocabularyProgress.deleteMany({ where: { userId: id } });
+      await tx.session.deleteMany({ where: { userId: id } });
+      await tx.studySetting.deleteMany({ where: { userId: id } });
       await tx.passwordReset.deleteMany({ where: { userId: id } }).catch(() => null);
       await tx.user.delete({ where: { id } });
     });
     return { message: 'User deleted' };
+  }
+
+  async resetUserProgress(id: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: { id: true, email: true },
+    });
+    if (!user) {
+      throw new BadRequestException('User not found');
+    }
+
+    const deleted = await this.prisma.vocabularyProgress.deleteMany({
+      where: { userId: id },
+    });
+
+    return {
+      message: `Progress reset for ${user.email}`,
+      deletedCount: deleted.count,
+    };
   }
 
   async listVocabulary(
@@ -562,5 +704,45 @@ export class AdminService {
       status === VocabularyModerationStatus.APPROVED ||
       status === VocabularyModerationStatus.REJECTED
     );
+  }
+
+  private parseUserStatus(status: string): UserStatus {
+    if (!Object.values(UserStatus).includes(status as UserStatus)) {
+      throw new BadRequestException('Invalid user status');
+    }
+    return status as UserStatus;
+  }
+
+  private resolveUserAuthWhere(authMethod: string) {
+    switch (authMethod) {
+      case 'PASSWORD':
+        return {
+          passwordHash: { not: null },
+          googleSubject: null,
+        };
+      case 'GOOGLE':
+        return {
+          passwordHash: null,
+          googleSubject: { not: null },
+        };
+      case 'HYBRID':
+        return {
+          passwordHash: { not: null },
+          googleSubject: { not: null },
+        };
+      default:
+        throw new BadRequestException('Invalid auth method');
+    }
+  }
+
+  private resolveUserAuthMethod(passwordHash?: string | null, googleSubject?: string | null) {
+    if (passwordHash && googleSubject) return 'HYBRID';
+    if (googleSubject) return 'GOOGLE';
+    if (passwordHash) return 'PASSWORD';
+    return 'UNKNOWN';
+  }
+
+  private coerceBooleanFlag(value?: string) {
+    return value === 'true' || value === '1';
   }
 }

@@ -29,10 +29,22 @@ export class AdminController {
   }
 
   @Get('users')
-  users(@Query('page') page = 1, @Query('limit') limit = 20) {
+  users(
+    @Query('page') page = 1,
+    @Query('limit') limit = 20,
+    @Query('q') query?: string,
+    @Query('status') status?: string,
+    @Query('authMethod') authMethod?: string,
+    @Query('convertedOnly') convertedOnly?: string,
+  ) {
     const take = Math.min(Number(limit) || 20, 100);
     const skip = (Number(page) - 1) * take;
-    return this.admin.listUsers(skip, take);
+    return this.admin.listUsers(skip, take, query, status, authMethod, convertedOnly);
+  }
+
+  @Get('users/summary')
+  usersSummary() {
+    return this.admin.getUsersSummary();
   }
 
   @Patch('users/:id/status')
@@ -48,6 +60,11 @@ export class AdminController {
   @Post('users/:id/delete')
   deleteUser(@Param('id') id: string) {
     return this.admin.deleteUser(id);
+  }
+
+  @Post('users/:id/reset-progress')
+  resetProgress(@Param('id') id: string) {
+    return this.admin.resetUserProgress(id);
   }
 
   @Get('vocabulary')

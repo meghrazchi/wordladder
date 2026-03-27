@@ -7,15 +7,18 @@ export type RegisterPayload = {
   email: string
   password: string
   level?: CEFRLevel
+  guestId?: string
 }
 
 export type LoginPayload = {
   email: string
   password: string
+  guestId?: string
 }
 
 export type GoogleLoginPayload = {
   idToken: string
+  guestId?: string
 }
 
 export type TokenPair = {
@@ -27,7 +30,7 @@ export function register(payload: RegisterPayload) {
   return apiFetch<{ message: string }>('/api/auth/register', { method: 'POST', body: payload })
 }
 
-export function verifyEmail(token: string) {
+export function verifyEmail(token: string, guestId?: string) {
   return apiFetch<{
     message: string
     accessToken?: string
@@ -36,7 +39,7 @@ export function verifyEmail(token: string) {
     firstName?: string | null
     lastName?: string | null
     name?: string | null
-  }>('/api/auth/verify', { method: 'POST', body: { token } })
+  }>('/api/auth/verify', { method: 'POST', body: { token, guestId } })
 }
 
 export function forgotPassword(email: string) {
