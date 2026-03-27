@@ -1,5 +1,10 @@
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { CEFRLevel, ReviewOutcome, StudyStatus } from '@prisma/client';
+import {
+  CEFRLevel,
+  ReviewOutcome,
+  StudyStatus,
+  VocabularyModerationStatus,
+} from '@prisma/client';
 import { VocabularyService } from './vocabulary.service';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -120,6 +125,13 @@ describe('VocabularyService', () => {
 
     expect(result.cards.map((c) => c.id)).toEqual(['v-retry-due']);
     expect(result.due.map((c) => c.id)).toEqual(['v-retry-due']);
+    expect(prisma.vocabulary.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          moderationStatus: VocabularyModerationStatus.APPROVED,
+        }),
+      }),
+    );
   });
 
   it('recordReview schedules retry for guest and upserts progress', async () => {

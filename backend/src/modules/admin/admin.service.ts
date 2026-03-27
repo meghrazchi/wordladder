@@ -1,7 +1,7 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailerService } from '../../common/mail/mailer.service';
-import { UserRole, UserStatus } from '@prisma/client';
+import { UserRole, UserStatus, VocabularyModerationStatus } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 
@@ -216,17 +216,39 @@ export class AdminService {
     return { message: 'User deleted' };
   }
 
-  async listVocabulary(skip = 0, take = 50, languageCode?: string, level?: string, setId?: string) {
+  async listVocabulary(
+    skip = 0,
+    take = 50,
+    languageCode?: string,
+    level?: string,
+    setId?: string,
+    moderationStatus?: string,
+    query?: string,
+  ) {
     const where: any = {};
     if (languageCode) where.languageCode = languageCode;
     if (level) where.level = level as any;
+    if (moderationStatus) {
+      where.moderationStatus = this.parseModerationStatus(moderationStatus);
+    }
     if (setId) {
       where.setItems = { some: { setId } };
+    }
+    if (query) {
+      where.OR = [
+        { word: { contains: query, mode: 'insensitive' } },
+        { lemma: { contains: query, mode: 'insensitive' } },
+        { example: { contains: query, mode: 'insensitive' } },
+        { notes: { contains: query, mode: 'insensitive' } },
+      ];
     }
     const [items, total] = await Promise.all([
       this.prisma.vocabulary.findMany({
         where,
-        orderBy: { rank: 'asc' },
+        orderBy:
+          moderationStatus && moderationStatus !== VocabularyModerationStatus.APPROVED
+            ? [{ updatedAt: 'desc' }, { createdAt: 'desc' }]
+            : [{ rank: 'asc' }],
         skip,
         take,
         select: {
@@ -237,8 +259,16 @@ export class AdminService {
           rank: true,
           example: true,
           notes: true,
+          moderationStatus: true,
+          moderationNotes: true,
+          moderatedAt: true,
           createdAt: true,
           updatedAt: true,
+          _count: {
+            select: {
+              translations: true,
+            },
+          },
         },
       }),
       this.prisma.vocabulary.count({ where }),
@@ -247,18 +277,72 @@ export class AdminService {
   }
 
   async upsertVocabulary(id: string | null, data: any) {
-    const { word, level, languageCode, rank, example, notes, lemma, pos, grammar } = data;
+    const {
+      word,
+      level,
+      languageCode,
+      rank,
+      example,
+      notes,
+      lemma,
+      pos,
+      grammar,
+      pronunciation,
+      moderationStatus,
+      moderationNotes,
+    } = data;
     if (!word || !level || !languageCode || rank === undefined) {
       throw new BadRequestException('word, level, languageCode and rank are required');
     }
+    const parsedModerationStatus = moderationStatus
+      ? this.parseModerationStatus(moderationStatus)
+      : undefined;
+    const moderationUpdate =
+      parsedModerationStatus !== undefined
+        ? {
+            moderationStatus: parsedModerationStatus,
+            moderationNotes: moderationNotes?.trim() || null,
+            moderatedAt: this.isResolvedModerationStatus(parsedModerationStatus) ? new Date() : null,
+          }
+        : {};
+
     if (id) {
       return this.prisma.vocabulary.update({
         where: { id },
-        data: { word, level, languageCode, rank, example, notes, lemma, pos, grammar },
+        data: {
+          word,
+          level,
+          languageCode,
+          rank,
+          example,
+          notes,
+          lemma,
+          pos,
+          grammar,
+          pronunciation,
+          ...moderationUpdate,
+        },
       });
     }
     return this.prisma.vocabulary.create({
-      data: { word, level, languageCode, rank, example, notes, lemma, pos, grammar },
+      data: {
+        word,
+        level,
+        languageCode,
+        rank,
+        example,
+        notes,
+        lemma,
+        pos,
+        grammar,
+        pronunciation,
+        moderationStatus: parsedModerationStatus ?? VocabularyModerationStatus.PENDING,
+        moderationNotes: moderationNotes?.trim() || null,
+        moderatedAt:
+          parsedModerationStatus && this.isResolvedModerationStatus(parsedModerationStatus)
+            ? new Date()
+            : null,
+      },
     });
   }
 
@@ -278,9 +362,95 @@ export class AdminService {
         rank: true,
         level: true,
         pos: true,
+        pronunciation: true,
         grammar: true,
         example: true,
         notes: true,
+        moderationStatus: true,
+        moderationNotes: true,
+        moderatedAt: true,
+        translations: {
+          orderBy: { languageCode: 'asc' },
+          select: {
+            id: true,
+            languageCode: true,
+            definition: true,
+            example: true,
+            notes: true,
+            updatedAt: true,
+          },
+        },
+      },
+    });
+  }
+
+  async getVocabularyModerationSummary() {
+    const [counts, recentPending] = await Promise.all([
+      this.prisma.vocabulary.groupBy({
+        by: ['moderationStatus'],
+        _count: { _all: true },
+      }),
+      this.prisma.vocabulary.findMany({
+        where: { moderationStatus: VocabularyModerationStatus.PENDING },
+        orderBy: [{ updatedAt: 'desc' }],
+        take: 5,
+        select: {
+          id: true,
+          word: true,
+          languageCode: true,
+          level: true,
+          updatedAt: true,
+        },
+      }),
+    ]);
+
+    const normalizedCounts = Object.values(VocabularyModerationStatus).reduce<
+      Record<VocabularyModerationStatus, number>
+    >(
+      (acc, status) => {
+        acc[status] = 0;
+        return acc;
+      },
+      {
+        DRAFT: 0,
+        PENDING: 0,
+        APPROVED: 0,
+        REJECTED: 0,
+      },
+    );
+
+    counts.forEach((entry) => {
+      normalizedCounts[entry.moderationStatus] = entry._count._all;
+    });
+
+    return {
+      counts: normalizedCounts,
+      recentPending,
+    };
+  }
+
+  async updateVocabularyModeration(id: string, moderationStatus: string, moderationNotes?: string) {
+    const status = this.parseModerationStatus(moderationStatus);
+    const existing = await this.prisma.vocabulary.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Vocabulary not found');
+    }
+
+    return this.prisma.vocabulary.update({
+      where: { id },
+      data: {
+        moderationStatus: status,
+        moderationNotes: moderationNotes?.trim() || null,
+        moderatedAt: this.isResolvedModerationStatus(status) ? new Date() : null,
+      },
+      select: {
+        id: true,
+        moderationStatus: true,
+        moderationNotes: true,
+        moderatedAt: true,
       },
     });
   }
@@ -378,5 +548,19 @@ export class AdminService {
       where: { setId_vocabularyId: { setId, vocabularyId } },
     });
     return { message: 'Removed' };
+  }
+
+  private parseModerationStatus(status: string): VocabularyModerationStatus {
+    if (!Object.values(VocabularyModerationStatus).includes(status as VocabularyModerationStatus)) {
+      throw new BadRequestException('Invalid moderation status');
+    }
+    return status as VocabularyModerationStatus;
+  }
+
+  private isResolvedModerationStatus(status: VocabularyModerationStatus) {
+    return (
+      status === VocabularyModerationStatus.APPROVED ||
+      status === VocabularyModerationStatus.REJECTED
+    );
   }
 }

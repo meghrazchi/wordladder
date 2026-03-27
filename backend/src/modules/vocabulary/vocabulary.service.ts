@@ -5,6 +5,7 @@ import {
   ReviewOutcome,
   StudyStatus,
   Vocabulary,
+  VocabularyModerationStatus,
   VocabularyProgress,
   VocabularyTranslation,
 } from '@prisma/client';
@@ -120,6 +121,7 @@ export class VocabularyService {
       where: {
         level,
         languageCode: learningLang,
+        moderationStatus: VocabularyModerationStatus.APPROVED,
       },
       orderBy: [{ rank: 'asc' }],
       take: availableSlots,

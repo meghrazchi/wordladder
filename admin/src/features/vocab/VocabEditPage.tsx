@@ -54,6 +54,9 @@ export default function VocabEditPage() {
         <Typography variant="h6" gutterBottom>
           Edit vocabulary
         </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          Publishing is controlled in the moderation queue. Edits here change the saved content only.
+        </Typography>
         {onBack && <BackButton onClick={onBack} sx={{ mb: 2 }} />}
         <Stack
           spacing={1}

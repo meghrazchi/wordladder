@@ -34,6 +34,9 @@ export default function VocabAddPage() {
         <Typography variant="h6" gutterBottom>
           Add vocabulary
         </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          New entries start in the moderation queue and are not visible in the study app until approved.
+        </Typography>
         <BackButton onClick={() => (window as any)._adminVocabBack?.()} sx={{ mb: 2 }} />
         <Stack
           spacing={1}

@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/fetcher';
 import {
-  Box,
   Button,
   Card,
   CardContent,
+  Chip,
   Divider,
   IconButton,
   Tooltip,
@@ -15,7 +15,6 @@ import {
   MenuItem,
   Pagination,
   FormControl,
-  InputLabel,
   Select,
   Table,
   TableHead,
@@ -41,26 +40,32 @@ const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 export default function VocabPage({
   onEdit,
   onAdd,
+  onModerate,
   onManageSets,
 }: {
   onEdit?: (id: string) => void;
   onAdd?: () => void;
+  onModerate?: () => void;
   onManageSets?: () => void;
 }) {
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
+  const [query, setQuery] = useState('');
   const [languageCode, setLanguageCode] = useState('');
   const [level, setLevel] = useState('');
+  const [moderationStatus, setModerationStatus] = useState('');
   const [filterSetId, setFilterSetId] = useState('');
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
 
   const vocabQuery = useQuery({
-    queryKey: ['admin', 'vocab', page, languageCode, level, filterSetId],
+    queryKey: ['admin', 'vocab', page, query, languageCode, level, moderationStatus, filterSetId],
     queryFn: () =>
       api<{ items: any[]; total: number }>(
         `/admin/vocabulary?limit=20&page=${page}` +
+          (query ? `&q=${encodeURIComponent(query)}` : '') +
           (languageCode ? `&languageCode=${encodeURIComponent(languageCode)}` : '') +
           (level ? `&level=${encodeURIComponent(level)}` : '') +
+          (moderationStatus ? `&moderationStatus=${encodeURIComponent(moderationStatus)}` : '') +
           (filterSetId ? `&setId=${encodeURIComponent(filterSetId)}` : ''),
       ),
   });
@@ -95,6 +100,11 @@ export default function VocabPage({
                 Add vocabulary
               </Button>
             )}
+            {onModerate && (
+              <Button size="small" variant="outlined" onClick={onModerate}>
+                Moderation queue
+              </Button>
+            )}
             {onManageSets && (
               <Button size="small" variant="outlined" onClick={onManageSets}>
                 Manage sets
@@ -112,6 +122,22 @@ export default function VocabPage({
                   </Stack>
                 </TableCell>
                 <TableCell>Word</TableCell>
+                <TableCell>
+                  <Stack spacing={0.5}>
+                    <Typography variant="caption">Search / lemma</Typography>
+                    <TextField
+                      size="small"
+                      variant="outlined"
+                      placeholder="word or note"
+                      value={query}
+                      onChange={(e) => {
+                        setPage(1);
+                        setQuery(e.target.value);
+                      }}
+                      inputProps={{ style: { fontSize: 12, padding: '6px 8px' } }}
+                    />
+                  </Stack>
+                </TableCell>
                 <TableCell>
                   <Stack spacing={0.5}>
                     <Typography variant="caption">Language</Typography>
@@ -153,6 +179,28 @@ export default function VocabPage({
                 </TableCell>
                 <TableCell>
                   <Stack spacing={0.5}>
+                    <Typography variant="caption">Status</Typography>
+                    <FormControl size="small" fullWidth>
+                      <Select
+                        value={moderationStatus}
+                        onChange={(e) => {
+                          setPage(1);
+                          setModerationStatus(e.target.value);
+                        }}
+                        displayEmpty
+                        sx={{ '& .MuiSelect-select': { py: 0.5, fontSize: 12 } }}
+                      >
+                        <MenuItem value="">All</MenuItem>
+                        <MenuItem value="DRAFT">Draft</MenuItem>
+                        <MenuItem value="PENDING">Pending</MenuItem>
+                        <MenuItem value="APPROVED">Approved</MenuItem>
+                        <MenuItem value="REJECTED">Rejected</MenuItem>
+                      </Select>
+                    </FormControl>
+                  </Stack>
+                </TableCell>
+                <TableCell>
+                  <Stack spacing={0.5}>
                     <Typography variant="caption">Set</Typography>
                     <FormControl size="small" fullWidth>
                       <Select
@@ -184,8 +232,28 @@ export default function VocabPage({
                 <TableRow key={v.id} hover>
                   <TableCell>{v.rank}</TableCell>
                   <TableCell>{v.word}</TableCell>
+                  <TableCell>
+                    <Typography variant="body2" color="text.secondary" noWrap>
+                      {v.lemma ?? '—'}
+                    </Typography>
+                  </TableCell>
                   <TableCell>{v.languageCode}</TableCell>
                   <TableCell>{v.level}</TableCell>
+                  <TableCell>
+                    <Chip
+                      size="small"
+                      label={v.moderationStatus}
+                      color={
+                        v.moderationStatus === 'APPROVED'
+                          ? 'success'
+                          : v.moderationStatus === 'PENDING'
+                            ? 'warning'
+                            : v.moderationStatus === 'REJECTED'
+                              ? 'error'
+                              : 'default'
+                      }
+                    />
+                  </TableCell>
                   <TableCell>{filterSetId ? '✓' : '—'}</TableCell>
                   <TableCell sx={{ maxWidth: 200 }}>
                     <Typography variant="body2" color="text.secondary" noWrap>
@@ -225,7 +293,7 @@ export default function VocabPage({
                 </TableRow>
               )) : (
                 <TableRow>
-                  <TableCell colSpan={8}>
+                  <TableCell colSpan={10}>
                     <Typography variant="body2" color="text.secondary" align="center">
                       No vocabulary found for the selected filters.
                     </Typography>

@@ -57,15 +57,38 @@ export class AdminController {
     @Query('languageCode') languageCode?: string,
     @Query('level') level?: string,
     @Query('setId') setId?: string,
+    @Query('moderationStatus') moderationStatus?: string,
+    @Query('q') query?: string,
   ) {
     const take = Math.min(Number(limit) || 50, 200);
     const skip = (Number(page) - 1) * take;
-    return this.admin.listVocabulary(skip, take, languageCode, level, setId);
+    return this.admin.listVocabulary(
+      skip,
+      take,
+      languageCode,
+      level,
+      setId,
+      moderationStatus,
+      query,
+    );
   }
 
   @Post('vocabulary')
   upsert(@Body() body: any) {
     return this.admin.upsertVocabulary(body.id ?? null, body);
+  }
+
+  @Get('vocabulary/moderation-summary')
+  moderationSummary() {
+    return this.admin.getVocabularyModerationSummary();
+  }
+
+  @Patch('vocabulary/:id/moderation')
+  moderate(
+    @Param('id') id: string,
+    @Body() body: { moderationStatus: string; moderationNotes?: string },
+  ) {
+    return this.admin.updateVocabularyModeration(id, body.moderationStatus, body.moderationNotes);
   }
 
   @Post('vocabulary/:id/delete')

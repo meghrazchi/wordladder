@@ -48,6 +48,13 @@ enum ReviewOutcome {
   SKIP
 }
 
+enum VocabularyModerationStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum UserRole {
   USER
   ADMIN
@@ -130,6 +137,9 @@ model Vocabulary {
   example       String?
   level         CEFRLevel
   notes         String?                 @db.Text
+  moderationStatus VocabularyModerationStatus @default(APPROVED)
+  moderationNotes  String?                 @db.Text
+  moderatedAt      DateTime?
   createdAt     DateTime                @default(now())
   updatedAt     DateTime                @updatedAt
   progresses    VocabularyProgress[]
@@ -140,6 +150,7 @@ model Vocabulary {
 
   @@index([languageCode])
   @@index([level])
+  @@index([moderationStatus])
   @@unique([languageCode, rank])
   // Uncomment if you also want per-language word uniqueness
   // @@unique([languageCode, word])

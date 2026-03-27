@@ -19,7 +19,8 @@ export default function App() {
   const [token, setToken] = useState<string | null>(() => loadToken());
   const [view, setView] = useState<ViewKey>(() => {
     const saved = loadView() as ViewKey | null;
-    return saved && ['stats', 'users', 'vocab', 'vocabEdit', 'vocabAdd', 'vocabSets', 'vocabSetEdit', 'settings'].includes(saved)
+    return saved &&
+      ['stats', 'users', 'moderation', 'vocab', 'vocabEdit', 'vocabAdd', 'vocabSets', 'vocabSetEdit', 'settings'].includes(saved)
       ? saved
       : 'stats';
   });
@@ -121,6 +122,7 @@ export default function App() {
                   (window as any)._adminVocabBack = () => setView('vocab');
                   setView('vocabEdit');
                 }}
+                onModerate={() => setView('moderation')}
                 onManageSets={() => setView('vocabSets')}
               />
             ) : view === 'vocabEdit' ? (
