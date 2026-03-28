@@ -15,6 +15,9 @@ VITE_GOOGLE_CLIENT_ID=your-google-web-client-id.apps.googleusercontent.com
 DATABASE_URL=postgresql://postgres:postgres@db:5432/wort_ladder?schema=public
 API_KEY=local-dev-key
 GOOGLE_CLIENT_ID=your-google-web-client-id.apps.googleusercontent.com
+RATE_LIMIT_ENABLED=true
+RATE_LIMIT_GLOBAL_LIMIT=300
+RATE_LIMIT_GLOBAL_WINDOW_MS=60000
 SMTP_HOST=...
 SMTP_PORT=587
 SMTP_USER=...
@@ -25,6 +28,7 @@ APP_ORIGIN=http://localhost:5173
 In production, set these as protected GitLab variables:
 - Required: `VITE_API_URL` (e.g., https://api-word-ladder.meghrazchi.com), `APP_ORIGIN` (e.g., https://web-word-ladder.meghrazchi.com), `APP_BASE_URL` (public frontend URL for environment metadata), `DATABASE_URL`, `POSTGRES_*`, `API_KEY`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, deploy SSH vars (`DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_KEY_BASE64`, `DEPLOY_PATH`, optional `DEPLOY_SSH_PORT`).
 - Optional auth: `GOOGLE_CLIENT_ID` for backend token verification and `VITE_GOOGLE_CLIENT_ID` for the frontend Google sign-in button. In most setups they should be the same Google OAuth Web client ID.
+- Optional rate limiting: `RATE_LIMIT_ENABLED`, `RATE_LIMIT_GLOBAL_LIMIT`, and `RATE_LIMIT_GLOBAL_WINDOW_MS` tune the backend global limiter. Sensitive auth and admin routes also have stricter route-specific caps in code.
 - Optional: `FRONTEND_PORT` (default 8080), `VITE_PWA_DISABLED` (default true), `JWT_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`, `GUEST_DAILY_WORDS`, `VOCAB_GUEST_DAILY_LIMIT`.
 
 ## Frontend (Vite + React + MUI + Tailwind)
@@ -48,6 +52,11 @@ npm run test             # unit tests
 npm run test:e2e         # e2e tests
 ```
 Features: DTO validation, Swagger at `/docs`, API-key guard (`x-api-key`, skipped on `/health`), caching, logging interceptor, vocabulary/session modules, and SMTP mailer (falls back to log if not configured).
+
+Rate limiting:
+- Global backend limiter defaults to `300` requests per `60s` per IP or bearer token fingerprint.
+- Auth endpoints and admin write paths use stricter route-specific limits.
+- Health checks and Swagger docs are excluded.
 
 ## Docker Compose (local)
 ```
