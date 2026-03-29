@@ -65,6 +65,7 @@ import { LANG_OPTIONS, getDirection, t } from './i18n'
 const SPEECH_LANG_MAP: Record<string, string> = {
   de: 'de-DE',
   en: 'en-US',
+  es: 'es-ES',
   fa: 'fa-IR',
   fr: 'fr-FR',
 }

@@ -17,6 +17,7 @@ export class ConfigService {
   private readonly defaultLanguages = [
     { code: 'de', label: 'Deutsch' },
     { code: 'en', label: 'English' },
+    { code: 'es', label: 'Español' },
     { code: 'fa', label: 'فارسی' },
     { code: 'fr', label: 'Français' },
   ];

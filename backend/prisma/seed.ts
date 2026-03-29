@@ -68,6 +68,11 @@ async function main() {
       create: { code: 'fa', label: 'فارسی', active: true },
     });
     await languageConfig.upsert({
+      where: { code: 'es' },
+      update: { active: true, label: 'Español' },
+      create: { code: 'es', label: 'Español', active: true },
+    });
+    await languageConfig.upsert({
       where: { code: 'fr' },
       update: { active: true, label: 'Français' },
       create: { code: 'fr', label: 'Français', active: true },
