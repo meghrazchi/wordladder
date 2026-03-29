@@ -1,5 +1,5 @@
 export const fr = {
-  appTitle: 'Wort Ladder',
+  appTitle: 'Word Ladder',
   statusChecking: 'Vérification du backend...',
   statusDown: 'Backend inaccessible',
   statusUp: 'Backend disponible',

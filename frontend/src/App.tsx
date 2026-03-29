@@ -1028,7 +1028,7 @@ function App() {
                 py: 1,
               }}
             >
-              <Avatar src="/word_ladder_logo.svg" alt="Wort Ladder" sx={{ width: 28, height: 28 }} />
+              <Avatar src="/word_ladder_logo.svg" alt="Word Ladder" sx={{ width: 28, height: 28 }} />
               <Typography variant="h6" className="font-bold tracking-tight" sx={{ flexGrow: 1, minWidth: 0 }}>
                 {tt('appTitle')}
               </Typography>
@@ -1054,7 +1054,7 @@ function App() {
               >
                 <Stack spacing={2}>
                   <Stack direction="row" spacing={1} alignItems="center">
-                    <Avatar src="/word_ladder_logo.svg" alt="Wort Ladder" sx={{ width: 28, height: 28 }} />
+                    <Avatar src="/word_ladder_logo.svg" alt="Word Ladder" sx={{ width: 28, height: 28 }} />
                     <Typography variant="h6" className="font-bold tracking-tight">
                       {tt('appTitle')}
                     </Typography>
@@ -1143,7 +1143,7 @@ function App() {
               alignItems="center"
               sx={{ flex: '1 1 auto', minWidth: 0, width: { lg: 'auto' } }}
             >
-              <Avatar src="/word_ladder_logo.svg" alt="Wort Ladder" sx={{ width: 28, height: 28 }} />
+              <Avatar src="/word_ladder_logo.svg" alt="Word Ladder" sx={{ width: 28, height: 28 }} />
               <Typography variant="h6" className="font-bold tracking-tight" sx={{ flexGrow: 1, minWidth: 0 }}>
                 {tt('appTitle')}
               </Typography>

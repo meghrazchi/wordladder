@@ -13,9 +13,9 @@ export default defineConfig({
           minify: false,
           includeAssets: ['word_ladder_logo.svg', 'apple-touch-icon.png'],
           manifest: {
-            name: 'Wort Ladder',
-            short_name: 'Wort Ladder',
-            description: 'React + Nest starter with offline support',
+            name: 'Word Ladder',
+            short_name: 'Word Ladder',
+            description: 'Word Ladder vocabulary trainer with offline support',
             theme_color: '#0b1220',
             background_color: '#0b1220',
             display: 'standalone',

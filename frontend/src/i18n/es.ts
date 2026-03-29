@@ -1,5 +1,5 @@
 export const es = {
-  appTitle: 'Wort Ladder',
+  appTitle: 'Word Ladder',
   statusChecking: 'Comprobando el backend...',
   statusDown: 'Backend no disponible',
   statusUp: 'Backend activo',
