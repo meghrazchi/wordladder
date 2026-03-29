@@ -15,6 +15,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RateLimit } from '../../common/decorators/rate-limit.decorator';
+import { UpdateUserDto } from './dto/update-user.dto';
 
 @ApiTags('admin')
 @ApiBearerAuth()
@@ -47,6 +48,11 @@ export class AdminController {
   @Get('users/summary')
   usersSummary() {
     return this.admin.getUsersSummary();
+  }
+
+  @Patch('users/:id')
+  updateUser(@Param('id') id: string, @Body() body: UpdateUserDto) {
+    return this.admin.updateUser(id, body);
   }
 
   @Patch('users/:id/status')

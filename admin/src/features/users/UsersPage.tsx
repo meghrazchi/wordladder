@@ -37,6 +37,7 @@ import BlockIcon from '@mui/icons-material/Block';
 import SendIcon from '@mui/icons-material/Send';
 import DeleteIcon from '@mui/icons-material/Delete';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
+import EditIcon from '@mui/icons-material/Edit';
 import LoadingState from '../../components/common/LoadingState';
 import ErrorState from '../../components/common/ErrorState';
 
@@ -76,6 +77,14 @@ type UsersResponse = {
   total: number;
 };
 
+type EditUserForm = {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: 'USER' | 'ADMIN';
+};
+
 export default function UsersPage() {
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
@@ -83,6 +92,7 @@ export default function UsersPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [authMethodFilter, setAuthMethodFilter] = useState('');
   const [convertedOnly, setConvertedOnly] = useState(false);
+  const [editForm, setEditForm] = useState<EditUserForm | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [pendingReset, setPendingReset] = useState<string | null>(null);
   const pageSize = 20;
@@ -108,7 +118,28 @@ export default function UsersPage() {
     queryFn: () => api<UsersResponse>(`/admin/users?${queryString}`),
   });
 
-  const refreshUsers = () => qc.invalidateQueries({ queryKey: ['admin', 'users'] });
+  const refreshUsers = async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ['admin', 'users'] }),
+      qc.invalidateQueries({ queryKey: ['admin', 'users', 'summary'] }),
+    ]);
+  };
+
+  const editMutation = useMutation({
+    mutationFn: (payload: EditUserForm) =>
+      api(`/admin/users/${payload.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          firstName: payload.firstName,
+          lastName: payload.lastName,
+          role: payload.role,
+        }),
+      }),
+    onSuccess: async () => {
+      setEditForm(null);
+      await refreshUsers();
+    },
+  });
 
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) =>
@@ -235,6 +266,7 @@ export default function UsersPage() {
                 <TableRow>
                   <TableCell>User</TableCell>
                   <TableCell>Auth</TableCell>
+                  <TableCell>Role</TableCell>
                   <TableCell>Status</TableCell>
                   <TableCell>Conversion</TableCell>
                   <TableCell>Progress</TableCell>
@@ -266,6 +298,13 @@ export default function UsersPage() {
                                 ? 'secondary'
                                 : 'default'
                           }
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Chip
+                          size="small"
+                          label={user.role}
+                          color={user.role === 'ADMIN' ? 'secondary' : 'default'}
                         />
                       </TableCell>
                       <TableCell>
@@ -310,6 +349,26 @@ export default function UsersPage() {
                       </TableCell>
                       <TableCell align="right">
                         <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                          <Tooltip title="Edit user">
+                            <span>
+                              <IconButton
+                                size="small"
+                                onClick={() => {
+                                  editMutation.reset();
+                                  setEditForm({
+                                    id: user.id,
+                                    email: user.email,
+                                    firstName: user.firstName ?? '',
+                                    lastName: user.lastName ?? '',
+                                    role: user.role === 'ADMIN' ? 'ADMIN' : 'USER',
+                                  });
+                                }}
+                                disabled={editMutation.isPending}
+                              >
+                                <EditIcon fontSize="small" />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
                           <Tooltip title="Activate">
                             <span>
                               <IconButton
@@ -373,7 +432,7 @@ export default function UsersPage() {
                   ))
                 ) : (
                   <TableRow>
-                    <TableCell colSpan={8}>
+                    <TableCell colSpan={9}>
                       <Typography variant="body2" color="text.secondary" align="center" sx={{ py: 3 }}>
                         No users found for the current filters.
                       </Typography>
@@ -398,6 +457,105 @@ export default function UsersPage() {
           </Stack>
         </CardContent>
       </Card>
+
+      <Dialog
+        open={!!editForm}
+        onClose={() => {
+          editMutation.reset();
+          setEditForm(null);
+        }}
+        fullWidth
+        maxWidth="sm"
+      >
+        <DialogTitle>Edit user</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            <TextField
+              label="Email"
+              value={editForm?.email ?? ''}
+              disabled
+              fullWidth
+            />
+            <TextField
+              label="First name"
+              value={editForm?.firstName ?? ''}
+              onChange={(event) =>
+                setEditForm((current) =>
+                  current
+                    ? {
+                        ...current,
+                        firstName: event.target.value,
+                      }
+                    : current,
+                )
+              }
+              fullWidth
+            />
+            <TextField
+              label="Last name"
+              value={editForm?.lastName ?? ''}
+              onChange={(event) =>
+                setEditForm((current) =>
+                  current
+                    ? {
+                        ...current,
+                        lastName: event.target.value,
+                      }
+                    : current,
+                )
+              }
+              fullWidth
+            />
+            <FormControl fullWidth>
+              <Select
+                value={editForm?.role ?? 'USER'}
+                onChange={(event) =>
+                  setEditForm((current) =>
+                    current
+                      ? {
+                          ...current,
+                          role: event.target.value as EditUserForm['role'],
+                        }
+                      : current,
+                  )
+                }
+              >
+                <MenuItem value="USER">User</MenuItem>
+                <MenuItem value="ADMIN">Admin</MenuItem>
+              </Select>
+            </FormControl>
+            {editMutation.isError ? (
+              <Typography variant="body2" color="error">
+                {(editMutation.error as Error).message}
+              </Typography>
+            ) : null}
+            <Typography variant="caption" color="text.secondary">
+              Role changes take effect immediately for access checks. An admin cannot remove the last remaining admin account.
+            </Typography>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => {
+              editMutation.reset();
+              setEditForm(null);
+            }}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() => {
+              if (editForm) {
+                editMutation.mutate(editForm);
+              }
+            }}
+            disabled={editMutation.isPending || !editForm}
+          >
+            Save changes
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={!!pendingReset} onClose={() => setPendingReset(null)}>
         <DialogTitle>Reset study progress</DialogTitle>

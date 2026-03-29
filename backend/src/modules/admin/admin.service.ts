@@ -4,6 +4,7 @@ import { MailerService } from '../../common/mail/mailer.service';
 import { UserRole, UserStatus, VocabularyModerationStatus } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
+import { UpdateUserDto } from './dto/update-user.dto';
 
 @Injectable()
 export class AdminService {
@@ -541,6 +542,106 @@ export class AdminService {
     return this.prisma.user.update({ where: { id }, data: { status } });
   }
 
+  async updateUser(id: string, payload: UpdateUserDto) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        firstName: true,
+        lastName: true,
+        role: true,
+        status: true,
+        createdAt: true,
+        registeredAt: true,
+        lastLoginAt: true,
+        convertedFromGuestId: true,
+        convertedAt: true,
+        passwordHash: true,
+        googleSubject: true,
+        _count: {
+          select: {
+            progresses: true,
+          },
+        },
+      },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    const hasFirstName = Object.prototype.hasOwnProperty.call(payload, 'firstName');
+    const hasLastName = Object.prototype.hasOwnProperty.call(payload, 'lastName');
+    const hasRole = Object.prototype.hasOwnProperty.call(payload, 'role');
+
+    if (!hasFirstName && !hasLastName && !hasRole) {
+      throw new BadRequestException('No user fields provided');
+    }
+
+    if (hasRole && payload.role !== user.role) {
+      if (user.role === UserRole.ADMIN && payload.role !== UserRole.ADMIN) {
+        await this.ensureAnotherAdminExists(id);
+      }
+    }
+
+    const nextFirstName = hasFirstName
+      ? this.normalizeOptionalName(payload.firstName)
+      : user.firstName;
+    const nextLastName = hasLastName ? this.normalizeOptionalName(payload.lastName) : user.lastName;
+
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: {
+        ...(hasFirstName ? { firstName: nextFirstName } : {}),
+        ...(hasLastName ? { lastName: nextLastName } : {}),
+        ...(hasRole ? { role: payload.role } : {}),
+        ...(hasFirstName || hasLastName
+          ? { name: this.buildUserDisplayName(nextFirstName, nextLastName) }
+          : {}),
+      },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        firstName: true,
+        lastName: true,
+        role: true,
+        status: true,
+        createdAt: true,
+        registeredAt: true,
+        lastLoginAt: true,
+        convertedFromGuestId: true,
+        convertedAt: true,
+        passwordHash: true,
+        googleSubject: true,
+        _count: {
+          select: {
+            progresses: true,
+          },
+        },
+      },
+    });
+
+    return {
+      id: updated.id,
+      email: updated.email,
+      name: updated.name,
+      firstName: updated.firstName,
+      lastName: updated.lastName,
+      role: updated.role,
+      status: updated.status,
+      createdAt: updated.createdAt,
+      registeredAt: updated.registeredAt,
+      lastLoginAt: updated.lastLoginAt,
+      convertedFromGuestId: updated.convertedFromGuestId,
+      convertedAt: updated.convertedAt,
+      progressCount: updated._count.progresses,
+      authMethod: this.resolveUserAuthMethod(updated.passwordHash, updated.googleSubject),
+    };
+  }
+
   async resendVerification(id: string) {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) throw new BadRequestException('User not found');
@@ -978,6 +1079,29 @@ export class AdminService {
     if (googleSubject) return 'GOOGLE';
     if (passwordHash) return 'PASSWORD';
     return 'UNKNOWN';
+  }
+
+  private normalizeOptionalName(value?: string | null) {
+    const normalized = value?.trim();
+    return normalized ? normalized : null;
+  }
+
+  private buildUserDisplayName(firstName?: string | null, lastName?: string | null) {
+    const displayName = [firstName, lastName].filter(Boolean).join(' ').trim();
+    return displayName ? displayName : null;
+  }
+
+  private async ensureAnotherAdminExists(userIdBeingUpdated: string) {
+    const otherAdminCount = await this.prisma.user.count({
+      where: {
+        role: UserRole.ADMIN,
+        id: { not: userIdBeingUpdated },
+      },
+    });
+
+    if (!otherAdminCount) {
+      throw new BadRequestException('At least one admin account must remain assigned.');
+    }
   }
 
   private coerceBooleanFlag(value?: string) {
