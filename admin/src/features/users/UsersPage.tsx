@@ -83,6 +83,11 @@ type EditUserForm = {
   firstName: string;
   lastName: string;
   role: 'USER' | 'ADMIN';
+  password: string;
+  confirmPassword: string;
+  initialFirstName: string;
+  initialLastName: string;
+  initialRole: 'USER' | 'ADMIN';
 };
 
 export default function UsersPage() {
@@ -126,15 +131,26 @@ export default function UsersPage() {
   };
 
   const editMutation = useMutation({
-    mutationFn: (payload: EditUserForm) =>
-      api(`/admin/users/${payload.id}`, {
+    mutationFn: (payload: EditUserForm) => {
+      const body: Record<string, string> = {};
+      if (normalizeEditableName(payload.firstName) !== normalizeEditableName(payload.initialFirstName)) {
+        body.firstName = payload.firstName;
+      }
+      if (normalizeEditableName(payload.lastName) !== normalizeEditableName(payload.initialLastName)) {
+        body.lastName = payload.lastName;
+      }
+      if (payload.role !== payload.initialRole) {
+        body.role = payload.role;
+      }
+      if (payload.password) {
+        body.password = payload.password;
+      }
+
+      return api(`/admin/users/${payload.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({
-          firstName: payload.firstName,
-          lastName: payload.lastName,
-          role: payload.role,
-        }),
-      }),
+        body: JSON.stringify(body),
+      });
+    },
     onSuccess: async () => {
       setEditForm(null);
       await refreshUsers();
@@ -179,6 +195,9 @@ export default function UsersPage() {
   const total = usersQuery.data?.total ?? 0;
   const items = usersQuery.data?.items ?? [];
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const nameValidationMessage = getNameValidationMessage(editForm);
+  const passwordValidationMessage = getPasswordValidationMessage(editForm);
+  const hasFormChanges = hasEditFormChanges(editForm);
 
   return (
     <Stack spacing={2}>
@@ -361,6 +380,11 @@ export default function UsersPage() {
                                     firstName: user.firstName ?? '',
                                     lastName: user.lastName ?? '',
                                     role: user.role === 'ADMIN' ? 'ADMIN' : 'USER',
+                                    password: '',
+                                    confirmPassword: '',
+                                    initialFirstName: user.firstName ?? '',
+                                    initialLastName: user.lastName ?? '',
+                                    initialRole: user.role === 'ADMIN' ? 'ADMIN' : 'USER',
                                   });
                                 }}
                                 disabled={editMutation.isPending}
@@ -524,13 +548,61 @@ export default function UsersPage() {
                 <MenuItem value="ADMIN">Admin</MenuItem>
               </Select>
             </FormControl>
+            <TextField
+              label="New password"
+              type="password"
+              value={editForm?.password ?? ''}
+              onChange={(event) =>
+                setEditForm((current) =>
+                  current
+                    ? {
+                        ...current,
+                        password: event.target.value,
+                      }
+                    : current,
+                )
+              }
+              helperText="Leave blank to keep the current password."
+              fullWidth
+            />
+            <TextField
+              label="Confirm new password"
+              type="password"
+              value={editForm?.confirmPassword ?? ''}
+              onChange={(event) =>
+                setEditForm((current) =>
+                  current
+                    ? {
+                        ...current,
+                        confirmPassword: event.target.value,
+                      }
+                    : current,
+                )
+              }
+              fullWidth
+            />
+            {nameValidationMessage ? (
+              <Typography variant="body2" color="error">
+                {nameValidationMessage}
+              </Typography>
+            ) : null}
+            {passwordValidationMessage ? (
+              <Typography variant="body2" color="error">
+                {passwordValidationMessage}
+              </Typography>
+            ) : null}
+            {!nameValidationMessage && !passwordValidationMessage && editForm && !hasFormChanges ? (
+              <Typography variant="body2" color="text.secondary">
+                No changes to save.
+              </Typography>
+            ) : null}
             {editMutation.isError ? (
               <Typography variant="body2" color="error">
                 {(editMutation.error as Error).message}
               </Typography>
             ) : null}
             <Typography variant="caption" color="text.secondary">
-              Role changes take effect immediately for access checks. An admin cannot remove the last remaining admin account.
+              Role changes take effect immediately for access checks. If you set a new password, existing refresh tokens are revoked. An admin cannot remove the last remaining admin account.
             </Typography>
           </Stack>
         </DialogContent>
@@ -550,7 +622,13 @@ export default function UsersPage() {
                 editMutation.mutate(editForm);
               }
             }}
-            disabled={editMutation.isPending || !editForm}
+            disabled={
+              editMutation.isPending ||
+              !editForm ||
+              Boolean(nameValidationMessage) ||
+              Boolean(passwordValidationMessage) ||
+              !hasFormChanges
+            }
           >
             Save changes
           </Button>
@@ -649,4 +727,35 @@ function formatDateTime(value?: string | null) {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+function getPasswordValidationMessage(form: EditUserForm | null) {
+  if (!form) return null;
+  const hasPasswordInput = Boolean(form.password.length || form.confirmPassword.length);
+  if (!hasPasswordInput) return null;
+  if (form.password.length < 8) return 'New password must be at least 8 characters.';
+  if (form.password !== form.confirmPassword) return 'New password and confirmation must match.';
+  return null;
+}
+
+function getNameValidationMessage(form: EditUserForm | null) {
+  if (!form) return null;
+  if (!normalizeEditableName(form.firstName)) return 'First name cannot be empty.';
+  if (!normalizeEditableName(form.lastName)) return 'Last name cannot be empty.';
+  return null;
+}
+
+function hasEditFormChanges(form: EditUserForm | null) {
+  if (!form) return false;
+  return (
+    normalizeEditableName(form.firstName) !== normalizeEditableName(form.initialFirstName) ||
+    normalizeEditableName(form.lastName) !== normalizeEditableName(form.initialLastName) ||
+    form.role !== form.initialRole ||
+    Boolean(form.password)
+  );
+}
+
+function normalizeEditableName(value: string) {
+  const normalized = value.trim();
+  return normalized || null;
 }

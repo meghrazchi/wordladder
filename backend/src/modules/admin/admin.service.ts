@@ -5,6 +5,7 @@ import { UserRole, UserStatus, VocabularyModerationStatus } from '@prisma/client
 import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { hashPassword } from '../../common/auth/password.util';
 
 @Injectable()
 export class AdminService {
@@ -572,12 +573,17 @@ export class AdminService {
       throw new NotFoundException('User not found');
     }
 
-    const hasFirstName = Object.prototype.hasOwnProperty.call(payload, 'firstName');
-    const hasLastName = Object.prototype.hasOwnProperty.call(payload, 'lastName');
-    const hasRole = Object.prototype.hasOwnProperty.call(payload, 'role');
+    const hasFirstName = payload.firstName !== undefined;
+    const hasLastName = payload.lastName !== undefined;
+    const hasRole = payload.role !== undefined;
+    const hasPassword = payload.password !== undefined;
 
-    if (!hasFirstName && !hasLastName && !hasRole) {
+    if (!hasFirstName && !hasLastName && !hasRole && !hasPassword) {
       throw new BadRequestException('No user fields provided');
+    }
+
+    if (hasPassword && (!payload.password || payload.password.length < 8)) {
+      throw new BadRequestException('Password must be at least 8 characters');
     }
 
     if (hasRole && payload.role !== user.role) {
@@ -591,37 +597,61 @@ export class AdminService {
       : user.firstName;
     const nextLastName = hasLastName ? this.normalizeOptionalName(payload.lastName) : user.lastName;
 
-    const updated = await this.prisma.user.update({
-      where: { id },
-      data: {
-        ...(hasFirstName ? { firstName: nextFirstName } : {}),
-        ...(hasLastName ? { lastName: nextLastName } : {}),
-        ...(hasRole ? { role: payload.role } : {}),
-        ...(hasFirstName || hasLastName
-          ? { name: this.buildUserDisplayName(nextFirstName, nextLastName) }
-          : {}),
-      },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        firstName: true,
-        lastName: true,
-        role: true,
-        status: true,
-        createdAt: true,
-        registeredAt: true,
-        lastLoginAt: true,
-        convertedFromGuestId: true,
-        convertedAt: true,
-        passwordHash: true,
-        googleSubject: true,
-        _count: {
-          select: {
-            progresses: true,
+    if (!nextFirstName || !nextLastName) {
+      throw new BadRequestException('First name and last name are required');
+    }
+
+    const roleChanged = hasRole && payload.role !== user.role;
+    const nameChanged =
+      (hasFirstName && nextFirstName !== user.firstName) ||
+      (hasLastName && nextLastName !== user.lastName);
+
+    if (!nameChanged && !roleChanged && !hasPassword) {
+      throw new BadRequestException('No changes to save');
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const updatedUser = await tx.user.update({
+        where: { id },
+        data: {
+          ...(hasFirstName ? { firstName: nextFirstName } : {}),
+          ...(hasLastName ? { lastName: nextLastName } : {}),
+          ...(hasRole ? { role: payload.role } : {}),
+          ...(hasPassword ? { passwordHash: hashPassword(payload.password!) } : {}),
+          ...(hasFirstName || hasLastName
+            ? { name: this.buildUserDisplayName(nextFirstName, nextLastName) }
+            : {}),
+        },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          firstName: true,
+          lastName: true,
+          role: true,
+          status: true,
+          createdAt: true,
+          registeredAt: true,
+          lastLoginAt: true,
+          convertedFromGuestId: true,
+          convertedAt: true,
+          passwordHash: true,
+          googleSubject: true,
+          _count: {
+            select: {
+              progresses: true,
+            },
           },
         },
-      },
+      });
+
+      if (hasPassword) {
+        await tx.refreshToken.deleteMany({ where: { userId: id } });
+        await tx.session.deleteMany({ where: { userId: id } });
+        await (tx as any).passwordReset.deleteMany({ where: { userId: id } }).catch(() => null);
+      }
+
+      return updatedUser;
     });
 
     return {

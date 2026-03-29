@@ -6,10 +6,11 @@ import { RegisterDto } from './dto/register.dto';
 import { GoogleLoginDto, LoginDto } from './dto/login.dto';
 import { VerifyEmailDto, RefreshTokenDto } from './dto/verify.dto';
 import { ForgotPasswordDto, ResetPasswordDto } from './dto/forgot.dto';
-import { randomBytes, scryptSync, timingSafeEqual } from 'crypto';
+import { randomBytes } from 'crypto';
 import { ReviewOutcome, StudyStatus, User, UserStatus, VocabularyProgress } from '@prisma/client';
 import { MailerService } from '../../common/mail/mailer.service';
 import { OAuth2Client, TokenPayload } from 'google-auth-library';
+import { hashPassword, verifyPassword } from '../../common/auth/password.util';
 
 @Injectable()
 export class AuthService {
@@ -24,9 +25,7 @@ export class AuthService {
   ) {}
 
   private hashPassword(plain: string): string {
-    const salt = randomBytes(16).toString('hex');
-    const hash = scryptSync(plain, salt, 64).toString('hex');
-    return `${salt}:${hash}`;
+    return hashPassword(plain);
   }
 
   private buildJwtPayload(user: Pick<User, 'id' | 'email' | 'role' | 'firstName' | 'lastName' | 'name'>) {
@@ -214,11 +213,7 @@ export class AuthService {
   }
 
   private verifyPassword(plain: string, stored: string): boolean {
-    const [salt, hash] = stored.split(':');
-    if (!salt || !hash) return false;
-    const hashedBuffer = Buffer.from(hash, 'hex');
-    const verifyBuffer = scryptSync(plain, salt, 64);
-    return timingSafeEqual(hashedBuffer, verifyBuffer);
+    return verifyPassword(plain, stored);
   }
 
   async register(registerDto: RegisterDto) {
