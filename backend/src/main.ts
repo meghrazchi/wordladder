@@ -15,7 +15,11 @@ import { PrismaService } from './prisma/prisma.service';
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter(),
+    new FastifyAdapter({
+      // Do not trust forwarded host/proto headers unless a trusted proxy layer
+      // is explicitly introduced in front of the app.
+      trustProxy: false,
+    }),
     {
       bufferLogs: true,
     },
