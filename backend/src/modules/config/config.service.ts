@@ -14,10 +14,17 @@ export class ConfigService {
     CEFRLevel.C1,
     CEFRLevel.C2,
   ];
+  private readonly defaultLanguages = [
+    { code: 'de', label: 'Deutsch' },
+    { code: 'en', label: 'English' },
+    { code: 'fa', label: 'فارسی' },
+    { code: 'fr', label: 'Français' },
+  ];
 
   constructor(private readonly prisma: PrismaService) {}
 
   async getLanguages(): Promise<LanguageDto[]> {
+    await this.ensureDefaultLanguages();
     const langs = await (this.prisma as any).languageConfig.findMany({
       orderBy: { code: 'asc' },
     });
@@ -25,6 +32,7 @@ export class ConfigService {
   }
 
   async updateLanguages(payload: UpdateLanguagesDto): Promise<LanguageDto[]> {
+    await this.ensureDefaultLanguages();
     const codes = payload.languages.map((l: LanguageUpdateItemDto) => l.code);
     await this.prisma.$transaction(
       payload.languages.map((lang: LanguageUpdateItemDto) =>
@@ -167,5 +175,21 @@ export class ConfigService {
         description: set.description ?? null,
         itemCount: set._count.items,
       }));
+  }
+
+  private async ensureDefaultLanguages() {
+    await this.prisma.$transaction(
+      this.defaultLanguages.map((lang) =>
+        (this.prisma as any).languageConfig.upsert({
+          where: { code: lang.code },
+          update: {},
+          create: {
+            code: lang.code,
+            label: lang.label,
+            active: true,
+          },
+        }),
+      ),
+    );
   }
 }

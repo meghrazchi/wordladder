@@ -67,6 +67,11 @@ async function main() {
       update: { active: true, label: 'فارسی' },
       create: { code: 'fa', label: 'فارسی', active: true },
     });
+    await languageConfig.upsert({
+      where: { code: 'fr' },
+      update: { active: true, label: 'Français' },
+      create: { code: 'fr', label: 'Français', active: true },
+    });
   }
 
   // clean old password reset tokens

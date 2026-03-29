@@ -11,7 +11,7 @@ config({ path: '../.env' });
 async function main() {
   const prisma = new PrismaClient();
   // Ensure baseline language codes exist
-  await ensureLanguages(prisma, ['de', 'en', 'fa']);
+  await ensureLanguages(prisma, ['de', 'en', 'fa', 'fr']);
   const seedsDir = path.join(__dirname, '..', 'prisma', 'seeds');
   const paths =
     process.env.VOCAB_SQL_PATH?.split(',').map((p) => p.trim()) ||
@@ -165,7 +165,7 @@ async function ensureLanguages(prisma: PrismaClient, codes: string[]) {
   const values = codes
     .map(
       (c) =>
-        `('${c}', '${c === 'de' ? 'Deutsch' : c === 'fa' ? 'فارسی' : 'English'}', true, NOW(), NOW())`,
+        `('${c}', '${c === 'de' ? 'Deutsch' : c === 'fa' ? 'فارسی' : c === 'fr' ? 'Français' : 'English'}', true, NOW(), NOW())`,
     )
     .join(', ');
   const sql = `INSERT INTO "LanguageConfig" ("code","label","active","createdAt","updatedAt") VALUES ${values} ON CONFLICT ("code") DO NOTHING;`;

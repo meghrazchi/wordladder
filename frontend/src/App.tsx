@@ -62,6 +62,13 @@ import type { DailyStudyResponse, ReviewOutcome, StudySettings, VocabularyCard }
 import { useAppStore } from './state/useAppStore'
 import { LANG_OPTIONS, getDirection, t } from './i18n'
 
+const SPEECH_LANG_MAP: Record<string, string> = {
+  de: 'de-DE',
+  en: 'en-US',
+  fa: 'fa-IR',
+  fr: 'fr-FR',
+}
+
 type DecodedAccessToken = {
   sub?: string
   email?: string
@@ -132,19 +139,34 @@ function App() {
   const theme = useTheme()
   const isSmallScreen = useMediaQuery(theme.breakpoints.down('sm'))
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window
+  const [speechVoices, setSpeechVoices] = useState<SpeechSynthesisVoice[]>([])
   const speak = useCallback(
     (text?: string, lang?: string) => {
       if (!canSpeak || !text) {
         setToast({ open: true, message: tt('ttsNotSupported'), severity: 'info' })
         return
       }
+
+      const requestedLang = lang?.trim().toLowerCase()
+      const normalizedLang = requestedLang
+        ? SPEECH_LANG_MAP[requestedLang] ?? requestedLang
+        : undefined
       const utterance = new SpeechSynthesisUtterance(text)
-      if (lang) utterance.lang = lang
+      if (normalizedLang) {
+        utterance.lang = normalizedLang
+        const matchedVoice =
+          speechVoices.find((voice) => voice.lang.toLowerCase() === normalizedLang.toLowerCase()) ??
+          speechVoices.find((voice) => voice.lang.toLowerCase().startsWith(`${normalizedLang.split('-')[0]}-`)) ??
+          speechVoices.find((voice) => voice.lang.toLowerCase() === normalizedLang.split('-')[0])
+        if (matchedVoice) {
+          utterance.voice = matchedVoice
+        }
+      }
       utterance.rate = 0.95
       window.speechSynthesis.cancel()
       window.speechSynthesis.speak(utterance)
     },
-    [canSpeak, tt],
+    [canSpeak, speechVoices, tt],
   )
   const [hydrated, setHydrated] = useState<boolean>(
     (useAppStore as any).persist?.hasHydrated?.() ?? false,
@@ -222,6 +244,18 @@ function App() {
   useEffect(() => {
     document.title = tt('appTitle')
   }, [language, tt])
+
+  useEffect(() => {
+    if (!canSpeak) return
+
+    const loadVoices = () => {
+      setSpeechVoices(window.speechSynthesis.getVoices())
+    }
+
+    loadVoices()
+    window.speechSynthesis.addEventListener('voiceschanged', loadVoices)
+    return () => window.speechSynthesis.removeEventListener('voiceschanged', loadVoices)
+  }, [canSpeak])
 
   useEffect(() => {
     const unsub = (useAppStore as any).persist?.onFinish?.(() => setHydrated(true))
