@@ -90,5 +90,6 @@ export const de = {
   playWord: 'Wort anhören',
   playExample: 'Beispielsatz anhören',
   ttsNotSupported: 'Text-to-Speech ist auf diesem Gerät nicht verfügbar.',
+  ttsVoiceUnavailable: 'Für diese Deck-Sprache ist keine passende Stimme installiert. Falls möglich, wird die Standardstimme des Geräts verwendet.',
   emailVerified: 'E-Mail verifiziert.',
 }

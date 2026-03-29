@@ -96,5 +96,6 @@ export const es = {
   playWord: 'Escuchar palabra',
   playExample: 'Escuchar ejemplo',
   ttsNotSupported: 'La conversión de texto a voz no está disponible en este dispositivo.',
+  ttsVoiceUnavailable: 'No hay una voz instalada que coincida con este idioma del deck. Se usará la voz predeterminada del dispositivo si está disponible.',
   emailVerified: 'Correo verificado.',
 }

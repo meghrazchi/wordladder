@@ -93,5 +93,6 @@ export const en = {
   playWord: 'Play word audio',
   playExample: 'Play example audio',
   ttsNotSupported: 'Text-to-speech not available on this device.',
+  ttsVoiceUnavailable: 'A matching voice is not installed for this deck language. Using the default device voice when available.',
   emailVerified: 'Email verified.',
 }

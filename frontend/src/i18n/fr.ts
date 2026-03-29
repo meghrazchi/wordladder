@@ -96,5 +96,6 @@ export const fr = {
   playWord: 'Écouter le mot',
   playExample: 'Écouter l’exemple',
   ttsNotSupported: 'La synthèse vocale n’est pas disponible sur cet appareil.',
+  ttsVoiceUnavailable: 'Aucune voix correspondante n’est installée pour cette langue de deck. La voix par défaut de l’appareil sera utilisée si disponible.',
   emailVerified: 'E-mail vérifié.',
 }

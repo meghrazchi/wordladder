@@ -70,6 +70,18 @@ const SPEECH_LANG_MAP: Record<string, string> = {
   fr: 'fr-FR',
 }
 
+const SPEECH_VOICE_HINTS: Record<string, string[]> = {
+  de: ['german', 'deutsch'],
+  en: ['english'],
+  es: ['spanish', 'espanol', 'español'],
+  fa: ['persian', 'farsi'],
+  fr: ['french', 'francais', 'français'],
+}
+
+function normalizeSpeechLocale(value?: string) {
+  return value?.trim().toLowerCase().replace(/_/g, '-')
+}
+
 type DecodedAccessToken = {
   sub?: string
   email?: string
@@ -148,23 +160,56 @@ function App() {
         return
       }
 
-      const requestedLang = lang?.trim().toLowerCase()
+      const requestedLang = normalizeSpeechLocale(lang)
       const normalizedLang = requestedLang
         ? SPEECH_LANG_MAP[requestedLang] ?? requestedLang
         : undefined
+      const languageBase = normalizedLang?.split('-')[0]
+      const availableVoices = speechVoices.length
+        ? speechVoices
+        : window.speechSynthesis.getVoices()
       const utterance = new SpeechSynthesisUtterance(text)
       if (normalizedLang) {
-        utterance.lang = normalizedLang
         const matchedVoice =
-          speechVoices.find((voice) => voice.lang.toLowerCase() === normalizedLang.toLowerCase()) ??
-          speechVoices.find((voice) => voice.lang.toLowerCase().startsWith(`${normalizedLang.split('-')[0]}-`)) ??
-          speechVoices.find((voice) => voice.lang.toLowerCase() === normalizedLang.split('-')[0])
+          availableVoices.find(
+            (voice) => normalizeSpeechLocale(voice.lang) === normalizedLang.toLowerCase(),
+          ) ??
+          availableVoices.find((voice) =>
+            normalizeSpeechLocale(voice.lang)?.startsWith(`${languageBase}-`),
+          ) ??
+          availableVoices.find(
+            (voice) => normalizeSpeechLocale(voice.lang) === languageBase,
+          ) ??
+          availableVoices.find((voice) => {
+            const voiceName = voice.name.toLowerCase()
+            return Boolean(
+              languageBase &&
+                SPEECH_VOICE_HINTS[languageBase]?.some((hint) => voiceName.includes(hint)),
+            )
+          })
         if (matchedVoice) {
           utterance.voice = matchedVoice
+          utterance.lang = matchedVoice.lang
+        } else {
+          const fallbackVoice =
+            availableVoices.find((voice) => voice.default) ?? availableVoices[0]
+          if (fallbackVoice) {
+            utterance.voice = fallbackVoice
+            utterance.lang = fallbackVoice.lang
+          } else {
+            utterance.lang = normalizedLang
+          }
+          if (availableVoices.length) {
+            setToast({ open: true, message: tt('ttsVoiceUnavailable'), severity: 'info' })
+          }
         }
       }
       utterance.rate = 0.95
+      utterance.onerror = () => {
+        setToast({ open: true, message: tt('ttsVoiceUnavailable'), severity: 'warning' })
+      }
       window.speechSynthesis.cancel()
+      window.speechSynthesis.resume()
       window.speechSynthesis.speak(utterance)
     },
     [canSpeak, speechVoices, tt],
