@@ -11,7 +11,7 @@ config({ path: '../.env' });
 async function main() {
   const prisma = new PrismaClient();
   // Ensure baseline language codes exist
-  await ensureLanguages(prisma, ['de', 'en', 'es', 'fa', 'fr']);
+  await ensureLanguages(prisma, ['ar', 'de', 'en', 'es', 'fa', 'fr']);
   const seedsDir = path.join(__dirname, '..', 'prisma', 'seeds');
   const paths =
     process.env.VOCAB_SQL_PATH?.split(',').map((p) => p.trim()) ||
@@ -38,7 +38,9 @@ async function main() {
         .map((s) => s.trim())
         .filter((s) => s.length > 0);
 
-      console.info(`Running SQL import from ${sqlPath} (${statements.length} statements)...`);
+      console.info(
+        `Running SQL import from ${sqlPath} (${statements.length} statements)...`,
+      );
       for (const statement of statements) {
         await prisma.$executeRawUnsafe(statement);
       }
@@ -54,9 +56,15 @@ main().catch((error) => {
   process.exit(1);
 });
 
-async function importPostgresSeed(prisma: PrismaClient, sqlPath: string, sql: string) {
+async function importPostgresSeed(
+  prisma: PrismaClient,
+  sqlPath: string,
+  sql: string,
+) {
   const cleaned = sql.replace(/^--.*$/gm, '');
-  const match = cleaned.match(/INSERT\s+INTO\s+[\w."-]+\s*\(([^)]+)\)\s*VALUES\s*(.+);/is);
+  const match = cleaned.match(
+    /INSERT\s+INTO\s+[\w."-]+\s*\(([^)]+)\)\s*VALUES\s*(.+);/is,
+  );
   if (!match) throw new Error(`Could not parse INSERT statement in ${sqlPath}`);
 
   const columnsRaw = match[1].trim();
@@ -64,7 +72,6 @@ async function importPostgresSeed(prisma: PrismaClient, sqlPath: string, sql: st
     .split(',')
     .map((c) => c.replace(/"/g, '').trim())
     .filter(Boolean);
-  const dropId = columns[0]?.toLowerCase() === 'id';
 
   const valuesRaw = match[2].replace(/\);\s*$/, ''); // strip trailing );
 
@@ -80,11 +87,15 @@ async function importPostgresSeed(prisma: PrismaClient, sqlPath: string, sql: st
       i++; // skip escaped quote
       continue;
     }
-    if (ch === "'" ) inQuote = !inQuote;
+    if (ch === "'") inQuote = !inQuote;
     if (inQuote) continue;
     if (ch === '(') depth++;
     if (ch === ')') depth--;
-    if (depth === 0 && ch === ')' && (next === ',' || i === valuesRaw.length - 1)) {
+    if (
+      depth === 0 &&
+      ch === ')' &&
+      (next === ',' || i === valuesRaw.length - 1)
+    ) {
       const slice = valuesRaw.slice(start, i + 1).trim();
       if (slice) rowStrings.push(slice);
       start = i + 2; // skip comma
@@ -122,7 +133,9 @@ async function importPostgresSeed(prisma: PrismaClient, sqlPath: string, sql: st
     if (cur.length) values.push(cur.trim());
 
     if (values.length !== columns.length) {
-      console.error(`Row ${i + 1}: column/value length mismatch (${values.length} vs ${columns.length})`);
+      console.error(
+        `Row ${i + 1}: column/value length mismatch (${values.length} vs ${columns.length})`,
+      );
       continue;
     }
 
@@ -132,7 +145,8 @@ async function importPostgresSeed(prisma: PrismaClient, sqlPath: string, sql: st
       if (col === 'id') return;
       let val: any = v;
       // strip casts
-      if (typeof val === 'string' && val.includes('::')) val = val.split('::')[0];
+      if (typeof val === 'string' && val.includes('::'))
+        val = val.split('::')[0];
       if (typeof val === 'string') val = val.trim();
       if (val === '') val = null;
       if (typeof val === 'string' && val.toUpperCase() === 'NULL') val = null;
@@ -141,7 +155,7 @@ async function importPostgresSeed(prisma: PrismaClient, sqlPath: string, sql: st
       }
       if (col === 'rank') val = Number(val);
       if ((col === 'createdAt' || col === 'updatedAt') && val) {
-        const d = new Date(val as any);
+        const d = new Date(val);
         val = isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
       }
       if (col === 'languageCode' && !val) val = 'de';
@@ -162,11 +176,16 @@ async function importPostgresSeed(prisma: PrismaClient, sqlPath: string, sql: st
 
 async function ensureLanguages(prisma: PrismaClient, codes: string[]) {
   if (!codes.length) return;
+  const labelsByCode: Record<string, string> = {
+    ar: 'العربية',
+    de: 'Deutsch',
+    en: 'English',
+    es: 'Español',
+    fa: 'فارسی',
+    fr: 'Français',
+  };
   const values = codes
-    .map(
-      (c) =>
-        `('${c}', '${c === 'de' ? 'Deutsch' : c === 'es' ? 'Español' : c === 'fa' ? 'فارسی' : c === 'fr' ? 'Français' : 'English'}', true, NOW(), NOW())`,
-    )
+    .map((c) => `('${c}', '${labelsByCode[c] ?? c}', true, NOW(), NOW())`)
     .join(', ');
   const sql = `INSERT INTO "LanguageConfig" ("code","label","active","createdAt","updatedAt") VALUES ${values} ON CONFLICT ("code") DO NOTHING;`;
   await prisma.$executeRawUnsafe(sql);

@@ -1,7 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { CEFRLevel } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { LanguageDto, LanguageUpdateItemDto, UpdateLanguagesDto } from './dto/language.dto';
+import {
+  LanguageDto,
+  LanguageUpdateItemDto,
+  UpdateLanguagesDto,
+} from './dto/language.dto';
 import { StudyConfigDto, UpdateStudyConfigDto } from './dto/study-config.dto';
 
 @Injectable()
@@ -15,6 +19,7 @@ export class ConfigService {
     CEFRLevel.C2,
   ];
   private readonly defaultLanguages = [
+    { code: 'ar', label: 'العربية' },
     { code: 'de', label: 'Deutsch' },
     { code: 'en', label: 'English' },
     { code: 'es', label: 'Español' },
@@ -29,7 +34,11 @@ export class ConfigService {
     const langs = await (this.prisma as any).languageConfig.findMany({
       orderBy: { code: 'asc' },
     });
-    return langs.map((lang) => ({ code: lang.code, label: lang.label, active: lang.active }));
+    return langs.map((lang) => ({
+      code: lang.code,
+      label: lang.label,
+      active: lang.active,
+    }));
   }
 
   async updateLanguages(payload: UpdateLanguagesDto): Promise<LanguageDto[]> {
@@ -51,8 +60,14 @@ export class ConfigService {
         }),
       ),
     );
-    const langs = await (this.prisma as any).languageConfig.findMany({ where: { code: { in: codes } } });
-    return langs.map((lang) => ({ code: lang.code, label: lang.label, active: lang.active }));
+    const langs = await (this.prisma as any).languageConfig.findMany({
+      where: { code: { in: codes } },
+    });
+    return langs.map((lang) => ({
+      code: lang.code,
+      label: lang.label,
+      active: lang.active,
+    }));
   }
 
   async getStudyConfig(): Promise<StudyConfigDto> {
@@ -69,31 +84,45 @@ export class ConfigService {
       defaultDailyReviewLimit: config.defaultDailyReviewLimit,
       maxDailyReviewLimit: config.maxDailyReviewLimit,
       retryDelayMinutes: config.retryDelayMinutes,
-      passCadenceDays: config.passCadenceDays.length ? config.passCadenceDays : [1, 3, 7, 14],
+      passCadenceDays: config.passCadenceDays.length
+        ? config.passCadenceDays
+        : [1, 3, 7, 14],
       featuredSetIds: config.featuredSetIds,
       featuredSets,
     };
   }
 
-  async updateStudyConfig(payload: UpdateStudyConfigDto): Promise<StudyConfigDto> {
+  async updateStudyConfig(
+    payload: UpdateStudyConfigDto,
+  ): Promise<StudyConfigDto> {
     const enabledLevels = this.normalizeEnabledLevels(payload.enabledLevels);
     if (!enabledLevels.length) {
-      throw new BadRequestException('At least one CEFR level must remain enabled');
+      throw new BadRequestException(
+        'At least one CEFR level must remain enabled',
+      );
     }
     if (payload.defaultDailyNewWords > payload.maxDailyNewWords) {
-      throw new BadRequestException('Default daily words cannot exceed the max daily words');
+      throw new BadRequestException(
+        'Default daily words cannot exceed the max daily words',
+      );
     }
     if (payload.defaultDailyReviewLimit > payload.maxDailyReviewLimit) {
-      throw new BadRequestException('Default review limit cannot exceed the max review limit');
+      throw new BadRequestException(
+        'Default review limit cannot exceed the max review limit',
+      );
     }
 
-    const featuredSetIds = [...new Set((payload.featuredSetIds ?? []).filter(Boolean))];
+    const featuredSetIds = [
+      ...new Set((payload.featuredSetIds ?? []).filter(Boolean)),
+    ];
     if (featuredSetIds.length) {
       const count = await this.prisma.vocabularySet.count({
         where: { id: { in: featuredSetIds } },
       });
       if (count !== featuredSetIds.length) {
-        throw new BadRequestException('One or more featured deck ids are invalid');
+        throw new BadRequestException(
+          'One or more featured deck ids are invalid',
+        );
       }
     }
 

@@ -57,12 +57,26 @@ import {
 } from './api/vocabulary'
 import { getLanguages, getStudyConfig, type FeaturedSet, type StudyConfig } from './api/config'
 import { getStats } from './api/stats'
-import { forgotPassword, login, loginWithGoogle, register, resetPassword, verifyEmail, type TokenPair } from './api/auth'
-import type { DailyStudyResponse, ReviewOutcome, StudySettings, VocabularyCard } from './api/vocabulary'
+import {
+  forgotPassword,
+  login,
+  loginWithGoogle,
+  register,
+  resetPassword,
+  verifyEmail,
+  type TokenPair,
+} from './api/auth'
+import type {
+  DailyStudyResponse,
+  ReviewOutcome,
+  StudySettings,
+  VocabularyCard,
+} from './api/vocabulary'
 import { useAppStore } from './state/useAppStore'
-import { LANG_OPTIONS, getDirection, t } from './i18n'
+import { LANG_OPTIONS, getDirection, sortLanguageOptions, t } from './i18n'
 
 const SPEECH_LANG_MAP: Record<string, string> = {
+  ar: 'ar-SA',
   de: 'de-DE',
   en: 'en-US',
   es: 'es-ES',
@@ -71,6 +85,7 @@ const SPEECH_LANG_MAP: Record<string, string> = {
 }
 
 const SPEECH_VOICE_HINTS: Record<string, string[]> = {
+  ar: ['arabic', 'العربية'],
   de: ['german', 'deutsch'],
   en: ['english'],
   es: ['spanish', 'espanol', 'español'],
@@ -78,8 +93,14 @@ const SPEECH_VOICE_HINTS: Record<string, string[]> = {
   fr: ['french', 'francais', 'français'],
 }
 
+const RTL_LANGUAGE_CODES = new Set(['ar', 'fa'])
+
 function normalizeSpeechLocale(value?: string) {
   return value?.trim().toLowerCase().replace(/_/g, '-')
+}
+
+function getContentDirection(languageCode?: string): 'ltr' | 'rtl' {
+  return RTL_LANGUAGE_CODES.has(languageCode?.trim().toLowerCase() ?? '') ? 'rtl' : 'ltr'
 }
 
 type DecodedAccessToken = {
@@ -141,8 +162,14 @@ function App() {
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() ?? ''
   const googleSignInEnabled = Boolean(googleClientId)
   const googleButtonRef = useRef<HTMLDivElement | null>(null)
-  const [googleButtonStatus, setGoogleButtonStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
-  const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'info' | 'warning' | 'error' }>({
+  const [googleButtonStatus, setGoogleButtonStatus] = useState<
+    'idle' | 'loading' | 'ready' | 'error'
+  >('idle')
+  const [toast, setToast] = useState<{
+    open: boolean
+    message: string
+    severity: 'success' | 'info' | 'warning' | 'error'
+  }>({
     open: false,
     message: '',
     severity: 'info',
@@ -162,7 +189,7 @@ function App() {
 
       const requestedLang = normalizeSpeechLocale(lang)
       const normalizedLang = requestedLang
-        ? SPEECH_LANG_MAP[requestedLang] ?? requestedLang
+        ? (SPEECH_LANG_MAP[requestedLang] ?? requestedLang)
         : undefined
       const languageBase = normalizedLang?.split('-')[0]
       const availableVoices = speechVoices.length
@@ -177,22 +204,19 @@ function App() {
           availableVoices.find((voice) =>
             normalizeSpeechLocale(voice.lang)?.startsWith(`${languageBase}-`),
           ) ??
-          availableVoices.find(
-            (voice) => normalizeSpeechLocale(voice.lang) === languageBase,
-          ) ??
+          availableVoices.find((voice) => normalizeSpeechLocale(voice.lang) === languageBase) ??
           availableVoices.find((voice) => {
             const voiceName = voice.name.toLowerCase()
             return Boolean(
               languageBase &&
-                SPEECH_VOICE_HINTS[languageBase]?.some((hint) => voiceName.includes(hint)),
+              SPEECH_VOICE_HINTS[languageBase]?.some((hint) => voiceName.includes(hint)),
             )
           })
         if (matchedVoice) {
           utterance.voice = matchedVoice
           utterance.lang = matchedVoice.lang
         } else {
-          const fallbackVoice =
-            availableVoices.find((voice) => voice.default) ?? availableVoices[0]
+          const fallbackVoice = availableVoices.find((voice) => voice.default) ?? availableVoices[0]
           if (fallbackVoice) {
             utterance.voice = fallbackVoice
             utterance.lang = fallbackVoice.lang
@@ -333,7 +357,11 @@ function App() {
                 },
               )
             }
-            setToast({ open: true, message: res.message ?? tt('emailVerified'), severity: 'success' })
+            setToast({
+              open: true,
+              message: res.message ?? tt('emailVerified'),
+              severity: 'success',
+            })
             // redirect to home after brief delay
             setTimeout(() => {
               window.history.replaceState({}, '', '/')
@@ -373,7 +401,11 @@ function App() {
     }
   }, [hydrated, setUserId, userId])
 
-  const { data: health, isLoading: healthLoading, isError: healthError } = useQuery({
+  const {
+    data: health,
+    isLoading: healthLoading,
+    isError: healthError,
+  } = useQuery({
     queryKey: ['health'],
     queryFn: getHealth,
     refetchInterval: 30_000,
@@ -397,7 +429,9 @@ function App() {
     [studyConfig],
   )
   const featuredSets = studyConfig?.featuredSets ?? []
-  const maxDailyWordsAllowed = (userId?.startsWith('g-') ? studyConfig?.guestDailyNewWords : studyConfig?.maxDailyNewWords) ?? 50
+  const maxDailyWordsAllowed =
+    (userId?.startsWith('g-') ? studyConfig?.guestDailyNewWords : studyConfig?.maxDailyNewWords) ??
+    50
   const selectedFeaturedSet = useMemo(
     () => featuredSets.find((set) => set.id === selectedSetId),
     [featuredSets, selectedSetId],
@@ -405,7 +439,9 @@ function App() {
 
   useEffect(() => {
     if (!languageConfig) return
-    const active = languageConfig.filter((lang) => lang.active) as typeof LANG_OPTIONS
+    const active = sortLanguageOptions(
+      languageConfig.filter((lang) => lang.active),
+    ) as typeof LANG_OPTIONS
     if (active.length) {
       setAvailableLearningLanguages(active)
       if (!active.find((l) => l.code === learningLang)) {
@@ -588,7 +624,9 @@ function App() {
     }
 
     setGoogleButtonStatus('loading')
-    const existingScript = document.getElementById('google-identity-services') as HTMLScriptElement | null
+    const existingScript = document.getElementById(
+      'google-identity-services',
+    ) as HTMLScriptElement | null
 
     if (existingScript) {
       existingScript.addEventListener('load', handleLoad)
@@ -729,7 +767,9 @@ function App() {
   const displayName =
     [firstName, lastName].filter(Boolean).join(' ').trim() || username || tt('userChip')
   const guestChipLabel =
-    !studyData?.isGuest || !userId || isSmallScreen ? tt('guestChip') : `${tt('guestChip')} (${userId})`
+    !studyData?.isGuest || !userId || isSmallScreen
+      ? tt('guestChip')
+      : `${tt('guestChip')} (${userId})`
   const wrappingTextSx = {
     minWidth: 0,
     overflowWrap: 'anywhere',
@@ -853,6 +893,9 @@ function App() {
       )
     }
 
+    const cardContentDirection = getContentDirection(currentCard.languageCode)
+    const exampleDirection = getContentDirection(currentCard.languageCode)
+
     return (
       <Stack spacing={3}>
         <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
@@ -860,7 +903,11 @@ function App() {
           <Chip size="small" variant="outlined" label={currentCard.pos} />
           <Chip size="small" variant="outlined" label={currentCard.level} />
           {currentCard.progress?.visits ? (
-            <Chip size="small" color="secondary" label={`${currentCard.progress.visits} ${tt('visits')}`} />
+            <Chip
+              size="small"
+              color="secondary"
+              label={`${currentCard.progress.visits} ${tt('visits')}`}
+            />
           ) : (
             <Chip size="small" color="secondary" label={tt('newCard')} />
           )}
@@ -879,9 +926,11 @@ function App() {
           <Typography
             variant={isSmallScreen ? 'h4' : 'h3'}
             className="font-bold tracking-tight"
+            dir={cardContentDirection}
             sx={{
               ...wrappingTextSx,
               gridColumn: { xs: '1 / -1', sm: 'auto' },
+              textAlign: 'start',
             }}
           >
             {currentCard.word}
@@ -927,7 +976,16 @@ function App() {
               <Typography variant="subtitle2" color="text.secondary">
                 {tt('notes')}
               </Typography>
-              <Typography variant="body2" color="text.secondary" className="mt-1" sx={wrappingTextSx}>
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                className="mt-1"
+                dir={cardContentDirection}
+                sx={{
+                  ...wrappingTextSx,
+                  textAlign: 'start',
+                }}
+              >
                 {currentCard.notes}
               </Typography>
             </CardContent>
@@ -944,7 +1002,9 @@ function App() {
                     size="small"
                     color="secondary"
                     aria-label={tt('playExample')}
-                    onClick={() => speak(currentCard.example ?? undefined, currentCard.languageCode)}
+                    onClick={() =>
+                      speak(currentCard.example ?? undefined, currentCard.languageCode)
+                    }
                     disabled={!canSpeak || !currentCard.example}
                   >
                     <VolumeUpIcon fontSize="small" />
@@ -952,7 +1012,15 @@ function App() {
                 </span>
               </Tooltip>
             </Stack>
-            <Typography variant="body1" className="mt-2 font-semibold text-white" sx={wrappingTextSx}>
+            <Typography
+              variant="body1"
+              className="mt-2 font-semibold text-white"
+              dir={exampleDirection}
+              sx={{
+                ...wrappingTextSx,
+                textAlign: 'start',
+              }}
+            >
               {currentCard.example ?? tt('noExample')}
             </Typography>
           </CardContent>
@@ -1028,8 +1096,16 @@ function App() {
                 py: 1,
               }}
             >
-              <Avatar src="/word_ladder_logo.svg" alt="Word Ladder" sx={{ width: 28, height: 28 }} />
-              <Typography variant="h6" className="font-bold tracking-tight" sx={{ flexGrow: 1, minWidth: 0 }}>
+              <Avatar
+                src="/word_ladder_logo.svg"
+                alt="Word Ladder"
+                sx={{ width: 28, height: 28 }}
+              />
+              <Typography
+                variant="h6"
+                className="font-bold tracking-tight"
+                sx={{ flexGrow: 1, minWidth: 0 }}
+              >
                 {tt('appTitle')}
               </Typography>
               <IconButton
@@ -1054,7 +1130,11 @@ function App() {
               >
                 <Stack spacing={2}>
                   <Stack direction="row" spacing={1} alignItems="center">
-                    <Avatar src="/word_ladder_logo.svg" alt="Word Ladder" sx={{ width: 28, height: 28 }} />
+                    <Avatar
+                      src="/word_ladder_logo.svg"
+                      alt="Word Ladder"
+                      sx={{ width: 28, height: 28 }}
+                    />
                     <Typography variant="h6" className="font-bold tracking-tight">
                       {tt('appTitle')}
                     </Typography>
@@ -1105,7 +1185,9 @@ function App() {
                     </Select>
                   </FormControl>
                   <FormControl size="small" fullWidth>
-                    <InputLabel id="learning-lang-select-label">{tt('learningLanguage')}</InputLabel>
+                    <InputLabel id="learning-lang-select-label">
+                      {tt('learningLanguage')}
+                    </InputLabel>
                     <Select
                       labelId="learning-lang-select-label"
                       label={tt('learningLanguage')}
@@ -1119,9 +1201,7 @@ function App() {
                       ))}
                     </Select>
                   </FormControl>
-                  <Box sx={{ display: 'flex', justifyContent: 'flex-start' }}>
-                    {statusChip}
-                  </Box>
+                  <Box sx={{ display: 'flex', justifyContent: 'flex-start' }}>{statusChip}</Box>
                 </Stack>
               </Box>
             </Drawer>
@@ -1143,8 +1223,16 @@ function App() {
               alignItems="center"
               sx={{ flex: '1 1 auto', minWidth: 0, width: { lg: 'auto' } }}
             >
-              <Avatar src="/word_ladder_logo.svg" alt="Word Ladder" sx={{ width: 28, height: 28 }} />
-              <Typography variant="h6" className="font-bold tracking-tight" sx={{ flexGrow: 1, minWidth: 0 }}>
+              <Avatar
+                src="/word_ladder_logo.svg"
+                alt="Word Ladder"
+                sx={{ width: 28, height: 28 }}
+              />
+              <Typography
+                variant="h6"
+                className="font-bold tracking-tight"
+                sx={{ flexGrow: 1, minWidth: 0 }}
+              >
                 {tt('appTitle')}
               </Typography>
             </Stack>
@@ -1204,9 +1292,7 @@ function App() {
                 </FormControl>
               </Stack>
 
-              <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
-                {statusChip}
-              </Box>
+              <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>{statusChip}</Box>
             </Stack>
           </Toolbar>
         )}
@@ -1379,17 +1465,17 @@ function App() {
                           ))}
                         </Select>
                       </FormControl>
-          <TextField
-            fullWidth
-            type="number"
-            label={tt('wordsPerDay')}
-            value={dailyWords}
-            onChange={(event) => {
-              const next = Number(event.target.value || dailyWords)
-              setDailyWords(Math.min(maxDailyWordsAllowed, Math.max(1, next)))
-            }}
-            inputProps={{ min: 1, max: maxDailyWordsAllowed }}
-          />
+                      <TextField
+                        fullWidth
+                        type="number"
+                        label={tt('wordsPerDay')}
+                        value={dailyWords}
+                        onChange={(event) => {
+                          const next = Number(event.target.value || dailyWords)
+                          setDailyWords(Math.min(maxDailyWordsAllowed, Math.max(1, next)))
+                        }}
+                        inputProps={{ min: 1, max: maxDailyWordsAllowed }}
+                      />
                     </Stack>
                     {featuredSets.length > 0 && (
                       <Stack spacing={1}>
@@ -1424,7 +1510,11 @@ function App() {
                         variant="contained"
                         onClick={() => {
                           if (dailyWords > maxDailyWordsAllowed) {
-                            setToast({ open: true, message: tt('dailyWordsLimitError'), severity: 'warning' })
+                            setToast({
+                              open: true,
+                              message: tt('dailyWordsLimitError'),
+                              severity: 'warning',
+                            })
                             return
                           }
                           saveSettingsMutation.mutate()
@@ -1458,7 +1548,12 @@ function App() {
 
               <Card>
                 <CardContent className="space-y-2">
-                  <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+                  <Stack
+                    direction="row"
+                    spacing={1}
+                    alignItems="center"
+                    justifyContent="space-between"
+                  >
                     <Typography variant="h6">{tt('reviewQueue')}</Typography>
                     <ArrowForwardIcon color="primary" />
                   </Stack>
@@ -1475,7 +1570,12 @@ function App() {
                           <Typography variant="body2" sx={{ ...wrappingTextSx, width: '100%' }}>
                             {card.word}
                           </Typography>
-                          <Chip size="small" label={card.pos} variant="outlined" sx={{ flexShrink: 0 }} />
+                          <Chip
+                            size="small"
+                            label={card.pos}
+                            variant="outlined"
+                            sx={{ flexShrink: 0 }}
+                          />
                         </Stack>
                       ))}
                       {studyData.due.length > 4 && (
@@ -1707,7 +1807,11 @@ function App() {
             sx={{ mt: 1 }}
           />
           {(forgotMessage || forgotError) && (
-            <Typography variant="body2" color={forgotError ? 'error' : 'success.main'} sx={{ mt: 1 }}>
+            <Typography
+              variant="body2"
+              color={forgotError ? 'error' : 'success.main'}
+              sx={{ mt: 1 }}
+            >
               {forgotError ?? forgotMessage}
             </Typography>
           )}
@@ -1750,7 +1854,11 @@ function App() {
             onChange={(e) => setResetPasswordValue(e.target.value)}
           />
           {(resetMessage || resetError) && (
-            <Typography variant="body2" color={resetError ? 'error' : 'success.main'} sx={{ mt: 1 }}>
+            <Typography
+              variant="body2"
+              color={resetError ? 'error' : 'success.main'}
+              sx={{ mt: 1 }}
+            >
               {resetError ?? resetMessage}
             </Typography>
           )}

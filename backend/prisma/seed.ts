@@ -1,11 +1,4 @@
-import {
-  CEFRLevel,
-  PosTag,
-  Prisma,
-  PrismaClient,
-  ReviewOutcome,
-  StudyStatus,
-} from '@prisma/client';
+import { CEFRLevel, PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -52,6 +45,11 @@ async function main() {
 
   const languageConfig = (prisma as any).languageConfig;
   if (languageConfig) {
+    await languageConfig.upsert({
+      where: { code: 'ar' },
+      update: { active: true, label: 'العربية' },
+      create: { code: 'ar', label: 'العربية', active: true },
+    });
     await languageConfig.upsert({
       where: { code: 'en' },
       update: { active: true, label: 'English' },

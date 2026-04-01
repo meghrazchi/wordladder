@@ -25,8 +25,7 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           border: '1px solid #12233f',
-          background:
-            'linear-gradient(140deg, rgba(12, 20, 36, 0.96), rgba(8, 15, 28, 0.96))',
+          background: 'linear-gradient(140deg, rgba(12, 20, 36, 0.96), rgba(8, 15, 28, 0.96))',
           boxShadow: '0 18px 60px rgba(0,0,0,0.38)',
         },
       },
@@ -44,6 +43,39 @@ export const theme = createTheme({
         root: {
           textTransform: 'none',
           fontWeight: 700,
+        },
+        startIcon: {
+          marginLeft: 0,
+          marginRight: 0,
+          marginInlineStart: '-4px',
+          marginInlineEnd: '8px',
+        },
+        endIcon: {
+          marginLeft: 0,
+          marginRight: 0,
+          marginInlineStart: '8px',
+          marginInlineEnd: '-4px',
+        },
+      },
+    },
+    MuiStack: {
+      defaultProps: {
+        useFlexGap: true,
+      },
+    },
+    MuiChip: {
+      styleOverrides: {
+        icon: {
+          marginLeft: 0,
+          marginRight: 0,
+          marginInlineStart: '5px',
+          marginInlineEnd: '-6px',
+        },
+        deleteIcon: {
+          marginLeft: 0,
+          marginRight: 0,
+          marginInlineStart: '-6px',
+          marginInlineEnd: '5px',
         },
       },
     },
