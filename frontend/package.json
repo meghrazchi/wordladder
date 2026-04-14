@@ -23,12 +23,16 @@
       "npm --prefix frontend run lint -- --max-warnings=0",
       "npm --prefix frontend run format:write --"
     ],
-    "frontend/**/*.{json,css,md}": ["npm --prefix frontend run format:write --"],
+    "frontend/**/*.{json,css,md}": [
+      "npm --prefix frontend run format:write --"
+    ],
     "backend/**/*.ts": [
       "npm --prefix backend run lint:check -- --max-warnings=0",
       "npm --prefix backend exec prettier -- --write"
     ],
-    "backend/prisma/**/*.prisma": ["npm --prefix backend exec prettier -- --write"]
+    "backend/prisma/**/*.prisma": [
+      "npm --prefix backend exec prettier -- --write"
+    ]
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
@@ -44,7 +48,7 @@
     "zustand": "^5.0.10"
   },
   "overrides": {
-    "serialize-javascript": "7.0.4"
+    "serialize-javascript": "7.0.5"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
