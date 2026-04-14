@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Box,
@@ -28,6 +28,7 @@ import {
   type QuizMode,
   type StartQuizResponse,
 } from '../../api/quiz'
+import { t, type SupportedLanguage } from '../../i18n'
 
 type Props = {
   userId: string
@@ -40,50 +41,104 @@ type Props = {
   deckVocabularyIds?: string[]
 }
 
-const QUIZ_MODES: Array<{
-  value: QuizMode
-  label: string
-  description: string
-  needsOptions: boolean
-}> = [
-  {
-    value: 'MCQ_WORD_TO_TRANSLATION',
-    label: 'Pick translation (word -> translation)',
-    description: 'You see a word and choose the correct translation.',
-    needsOptions: true,
-  },
-  {
-    value: 'MCQ_TRANSLATION_TO_WORD',
-    label: 'Pick word (translation -> word)',
-    description: 'You see a translation and choose the correct word.',
-    needsOptions: true,
-  },
-  {
-    value: 'TYPE_TRANSLATION',
-    label: 'Type translation (word -> translation)',
-    description: 'You see a word and type its translation.',
-    needsOptions: false,
-  },
-  {
-    value: 'TYPE_WORD',
-    label: 'Type word (translation -> word)',
-    description: 'You see a translation and type the word.',
-    needsOptions: false,
-  },
+const QUIZ_MODES: Array<{ value: QuizMode; needsOptions: boolean }> = [
+  { value: 'MCQ_WORD_TO_TRANSLATION', needsOptions: true },
+  { value: 'MCQ_TRANSLATION_TO_WORD', needsOptions: true },
+  { value: 'TYPE_TRANSLATION', needsOptions: false },
+  { value: 'TYPE_WORD', needsOptions: false },
 ]
 
 type QuizPreset = 'quick' | 'standard' | 'deep'
 
-const QUIZ_PRESETS: Array<{
-  value: QuizPreset
-  label: string
-  questionCount: number
-  estimatedDuration: string
-}> = [
-  { value: 'quick', label: 'Quick quiz', questionCount: 10, estimatedDuration: '2-4 min' },
-  { value: 'standard', label: 'Standard quiz', questionCount: 20, estimatedDuration: '5-8 min' },
-  { value: 'deep', label: 'Deep test', questionCount: 30, estimatedDuration: '10-15 min (optional)' },
+const QUIZ_PRESETS: Array<{ value: QuizPreset; questionCount: number }> = [
+  { value: 'quick', questionCount: 10 },
+  { value: 'standard', questionCount: 20 },
+  { value: 'deep', questionCount: 30 },
 ]
+
+const SUPPORTED_LANGUAGE_CODES: SupportedLanguage[] = ['ar', 'en', 'de', 'es', 'fa', 'fr']
+const RTL_LANGUAGE_CODES = new Set(['ar', 'fa'])
+
+type TranslationKey = Parameters<typeof t>[1]
+
+function resolveSupportedLanguage(languageCode: string): SupportedLanguage {
+  return SUPPORTED_LANGUAGE_CODES.includes(languageCode as SupportedLanguage)
+    ? (languageCode as SupportedLanguage)
+    : 'en'
+}
+
+function getContentDirection(languageCode?: string): 'ltr' | 'rtl' {
+  return RTL_LANGUAGE_CODES.has(languageCode?.trim().toLowerCase() ?? '') ? 'rtl' : 'ltr'
+}
+
+function getPromptLanguageCode(mode: QuizMode, uiLang: string, learningLang: string) {
+  return mode === 'MCQ_TRANSLATION_TO_WORD' || mode === 'TYPE_WORD' ? uiLang : learningLang
+}
+
+function getAnswerLanguageCode(mode: QuizMode, uiLang: string, learningLang: string) {
+  return mode === 'MCQ_TRANSLATION_TO_WORD' || mode === 'TYPE_WORD' ? learningLang : uiLang
+}
+
+function getQuizModeInfo(mode: QuizMode, tt: (key: TranslationKey) => string) {
+  switch (mode) {
+    case 'MCQ_WORD_TO_TRANSLATION':
+      return {
+        label: tt('quizModePickTranslationLabel'),
+        description: tt('quizModePickTranslationDesc'),
+        needsOptions: true,
+      }
+    case 'MCQ_TRANSLATION_TO_WORD':
+      return {
+        label: tt('quizModePickWordLabel'),
+        description: tt('quizModePickWordDesc'),
+        needsOptions: true,
+      }
+    case 'TYPE_TRANSLATION':
+      return {
+        label: tt('quizModeTypeTranslationLabel'),
+        description: tt('quizModeTypeTranslationDesc'),
+        needsOptions: false,
+      }
+    case 'TYPE_WORD':
+      return {
+        label: tt('quizModeTypeWordLabel'),
+        description: tt('quizModeTypeWordDesc'),
+        needsOptions: false,
+      }
+    default:
+      return {
+        label: tt('quizModePickTranslationLabel'),
+        description: tt('quizModePickTranslationDesc'),
+        needsOptions: true,
+      }
+  }
+}
+
+function getQuizPresetLabel(preset: QuizPreset, tt: (key: TranslationKey) => string) {
+  switch (preset) {
+    case 'quick':
+      return tt('quizPresetQuick')
+    case 'standard':
+      return tt('quizPresetStandard')
+    case 'deep':
+      return tt('quizPresetDeep')
+    default:
+      return tt('quizPresetQuick')
+  }
+}
+
+function getQuizPresetDuration(preset: QuizPreset, tt: (key: TranslationKey) => string) {
+  switch (preset) {
+    case 'quick':
+      return tt('quizPresetQuickDuration')
+    case 'standard':
+      return tt('quizPresetStandardDuration')
+    case 'deep':
+      return tt('quizPresetDeepDuration')
+    default:
+      return tt('quizPresetQuickDuration')
+  }
+}
 
 export default function QuizPage({
   userId,
@@ -96,6 +151,8 @@ export default function QuizPage({
   deckVocabularyIds,
 }: Props) {
   const queryClient = useQueryClient()
+  const resolvedUiLang = useMemo(() => resolveSupportedLanguage(uiLang), [uiLang])
+  const tt = useCallback((key: TranslationKey) => t(resolvedUiLang, key), [resolvedUiLang])
   const [level, setLevel] = useState<CEFRLevel>(defaultLevel)
   const [mode, setMode] = useState<QuizMode>('MCQ_WORD_TO_TRANSLATION')
   const [preset, setPreset] = useState<QuizPreset>('quick')
@@ -170,15 +227,41 @@ export default function QuizPage({
     },
   })
 
-  const modeInfo = useMemo(
-    () => QUIZ_MODES.find((entry) => entry.value === mode) ?? QUIZ_MODES[0],
-    [mode],
-  )
-  const selectedPreset = useMemo(
-    () => QUIZ_PRESETS.find((entry) => entry.value === preset) ?? QUIZ_PRESETS[0],
-    [preset],
-  )
+  const modeInfo = useMemo(() => getQuizModeInfo(mode, tt), [mode, tt])
+  const selectedPreset = useMemo(() => {
+    const fallback = QUIZ_PRESETS[0]
+    const picked = QUIZ_PRESETS.find((entry) => entry.value === preset) ?? fallback
+    return {
+      ...picked,
+      label: getQuizPresetLabel(picked.value, tt),
+      estimatedDuration: getQuizPresetDuration(picked.value, tt),
+    }
+  }, [preset, tt])
   const questionCount = selectedPreset.questionCount
+  const activeMode = activeAttempt?.mode ?? mode
+  const promptDirection = useMemo(
+    () => getContentDirection(getPromptLanguageCode(activeMode, uiLang, learningLang)),
+    [activeMode, uiLang, learningLang],
+  )
+  const answerDirection = useMemo(
+    () => getContentDirection(getAnswerLanguageCode(activeMode, uiLang, learningLang)),
+    [activeMode, uiLang, learningLang],
+  )
+  const resultPromptDirection = useMemo(
+    () => getContentDirection(getPromptLanguageCode(result?.mode ?? mode, uiLang, learningLang)),
+    [result?.mode, mode, uiLang, learningLang],
+  )
+  const resultAnswerDirection = useMemo(
+    () => getContentDirection(getAnswerLanguageCode(result?.mode ?? mode, uiLang, learningLang)),
+    [result?.mode, mode, uiLang, learningLang],
+  )
+  const normalizedWarning = useMemo(() => {
+    if (!activeAttempt?.warning) return null
+    if (activeAttempt.warning.includes('Deck words were not quiz-ready')) {
+      return tt('quizWarningDeckFallback')
+    }
+    return activeAttempt.warning
+  }, [activeAttempt?.warning, tt])
 
   const questions = activeAttempt?.questions ?? []
   const currentQuestion = questions[currentQuestionIndex]
@@ -267,7 +350,7 @@ export default function QuizPage({
     return (
       <Stack spacing={2}>
         <Typography variant="h5" className="font-bold tracking-tight">
-          Quiz Mode
+          {tt('quizTitle')}
         </Typography>
         <Card>
           <CardContent>
@@ -279,7 +362,13 @@ export default function QuizPage({
                 <Chip label={`${currentQuestionIndex + 1} / ${questions.length}`} size="small" />
               </Stack>
               <LinearProgress variant="determinate" value={progress} />
-              <Typography variant="h6">{currentQuestion.prompt}</Typography>
+              <Typography
+                variant="h6"
+                dir={promptDirection}
+                sx={{ textAlign: promptDirection === 'rtl' ? 'right' : 'left' }}
+              >
+                {currentQuestion.prompt}
+              </Typography>
 
               {modeInfo.needsOptions ? (
                 <Stack spacing={1}>
@@ -288,6 +377,8 @@ export default function QuizPage({
                       key={option}
                       variant={currentAnswer === option ? 'contained' : 'outlined'}
                       onClick={() => setCurrentAnswer(option)}
+                      dir={answerDirection}
+                      sx={{ justifyContent: answerDirection === 'rtl' ? 'flex-end' : 'flex-start' }}
                     >
                       {option}
                     </Button>
@@ -296,23 +387,31 @@ export default function QuizPage({
               ) : (
                 <TextField
                   fullWidth
-                  label="Your answer"
+                  label={tt('quizYourAnswerLabel')}
                   value={currentAnswer}
                   onChange={(event) => setCurrentAnswer(event.target.value)}
                   autoFocus
+                  inputProps={{ dir: answerDirection }}
+                  sx={{
+                    '& .MuiInputBase-input': {
+                      textAlign: answerDirection === 'rtl' ? 'right' : 'left',
+                    },
+                  }}
                 />
               )}
 
               <Stack direction="row" spacing={1} justifyContent="space-between">
                 <Button variant="text" onClick={resetToSetup} disabled={finishMutation.isPending}>
-                  Cancel
+                  {tt('quizCancel')}
                 </Button>
                 <Button
                   variant="contained"
                   onClick={goToNextQuestion}
                   disabled={!currentAnswer.trim() || finishMutation.isPending}
                 >
-                  {currentQuestionIndex === questions.length - 1 ? 'Finish quiz' : 'Next question'}
+                  {currentQuestionIndex === questions.length - 1
+                    ? tt('quizFinish')
+                    : tt('quizNext')}
                 </Button>
               </Stack>
               {finishMutation.isPending && <LinearProgress />}
@@ -326,13 +425,13 @@ export default function QuizPage({
   return (
     <Stack spacing={2}>
       <Typography variant="h5" className="font-bold tracking-tight">
-        Quiz Mode
+        {tt('quizTitle')}
       </Typography>
 
       {startMutation.isError && (
         <Alert severity="error">{(startMutation.error as Error).message}</Alert>
       )}
-      {activeAttempt?.warning && <Alert severity="warning">{activeAttempt.warning}</Alert>}
+      {normalizedWarning && <Alert severity="warning">{normalizedWarning}</Alert>}
       {finishMutation.isError && (
         <Alert severity="error">{(finishMutation.error as Error).message}</Alert>
       )}
@@ -343,31 +442,31 @@ export default function QuizPage({
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="center">
               <Chip
                 color={limitQuery.data?.remainingToday === 0 ? 'error' : 'primary'}
-                label={`Quizzes today: ${limitQuery.data?.usedToday ?? 0} / ${limitQuery.data?.dailyLimit ?? 5}`}
+                label={`${tt('quizDailyUsage')}: ${limitQuery.data?.usedToday ?? 0} / ${limitQuery.data?.dailyLimit ?? 5}`}
               />
               <Chip
                 variant="outlined"
-                label={`Source: ${
+                label={`${tt('quizSource')}: ${
                   activeAttempt?.source === 'deck'
-                    ? 'Deck words'
+                    ? tt('quizSourceDeck')
                     : activeAttempt?.source === 'pool-fallback'
-                      ? 'Deck fallback to pool'
+                      ? tt('quizSourceDeckFallback')
                       : deckVocabularyIds?.length
-                        ? 'Deck words (preferred)'
-                        : 'Vocabulary pool'
+                        ? tt('quizSourceDeckPreferred')
+                        : tt('quizSourcePool')
                 }`}
               />
               <Typography variant="caption" color="text.secondary">
-                Max 5 quizzes per day.
+                {tt('quizDailyLimitHint')}
               </Typography>
             </Stack>
 
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
               <FormControl fullWidth>
-                <InputLabel id="quiz-level-label">Level</InputLabel>
+                <InputLabel id="quiz-level-label">{tt('level')}</InputLabel>
                 <Select
                   labelId="quiz-level-label"
-                  label="Level"
+                  label={tt('level')}
                   value={level}
                   onChange={(event) => setLevel(event.target.value as CEFRLevel)}
                 >
@@ -380,16 +479,16 @@ export default function QuizPage({
               </FormControl>
 
               <FormControl fullWidth>
-                <InputLabel id="quiz-mode-label">Quiz mode</InputLabel>
+                <InputLabel id="quiz-mode-label">{tt('quizMode')}</InputLabel>
                 <Select
                   labelId="quiz-mode-label"
-                  label="Quiz mode"
+                  label={tt('quizMode')}
                   value={mode}
                   onChange={(event) => setMode(event.target.value as QuizMode)}
                 >
                   {QUIZ_MODES.map((entry) => (
                     <MenuItem key={entry.value} value={entry.value}>
-                      {entry.label}
+                      {getQuizModeInfo(entry.value, tt).label}
                     </MenuItem>
                   ))}
                 </Select>
@@ -397,16 +496,17 @@ export default function QuizPage({
               </FormControl>
 
               <FormControl fullWidth>
-                <InputLabel id="quiz-preset-label">Quiz length</InputLabel>
+                <InputLabel id="quiz-preset-label">{tt('quizLength')}</InputLabel>
                 <Select
                   labelId="quiz-preset-label"
-                  label="Quiz length"
+                  label={tt('quizLength')}
                   value={preset}
                   onChange={(event) => setPreset(event.target.value as QuizPreset)}
                 >
                   {QUIZ_PRESETS.map((entry) => (
                     <MenuItem key={entry.value} value={entry.value}>
-                      {entry.label}: {entry.questionCount} questions ({entry.estimatedDuration})
+                      {getQuizPresetLabel(entry.value, tt)}: {entry.questionCount}{' '}
+                      {tt('quizQuestions')} ({getQuizPresetDuration(entry.value, tt)})
                     </MenuItem>
                   ))}
                 </Select>
@@ -414,7 +514,8 @@ export default function QuizPage({
             </Stack>
 
             <Typography variant="caption" color="text.secondary">
-              Selected: {selectedPreset.label} ({selectedPreset.questionCount} questions, {selectedPreset.estimatedDuration})
+              {tt('quizSelected')}: {selectedPreset.label} ({selectedPreset.questionCount}{' '}
+              {tt('quizQuestions')}, {selectedPreset.estimatedDuration})
             </Typography>
 
             <Button
@@ -425,7 +526,7 @@ export default function QuizPage({
                 Boolean(limitQuery.data && limitQuery.data.remainingToday <= 0)
               }
             >
-              {startMutation.isPending ? 'Preparing quiz...' : 'Start quiz'}
+              {startMutation.isPending ? tt('quizPreparing') : tt('quizStart')}
             </Button>
           </Stack>
         </CardContent>
@@ -435,22 +536,42 @@ export default function QuizPage({
         <Card>
           <CardContent>
             <Stack spacing={1.5}>
-              <Typography variant="h6">Quiz result</Typography>
+              <Typography variant="h6">{tt('quizResult')}</Typography>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-                <Chip label={`Score: ${result.score}%`} color="primary" />
-                <Chip label={`Correct: ${result.correctCount}/${result.questionCount}`} color="success" />
-                <Chip label={`Accuracy: ${Math.round(result.accuracy * 100)}%`} />
+                <Chip label={`${tt('quizScore')}: ${result.score}%`} color="primary" />
+                <Chip
+                  label={`${tt('quizCorrect')}: ${result.correctCount}/${result.questionCount}`}
+                  color="success"
+                />
+                <Chip label={`${tt('quizAccuracy')}: ${Math.round(result.accuracy * 100)}%`} />
               </Stack>
               <Stack spacing={1}>
                 {result.answers.map((answer) => (
                   <Box key={answer.questionIndex} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.25 }}>
-                    <Typography variant="subtitle2">Q{answer.questionIndex + 1}: {answer.prompt}</Typography>
-                    <Typography variant="body2" color={answer.isCorrect ? 'success.main' : 'error.main'}>
-                      Your answer: {answer.selectedAnswer || '—'}
+                    <Typography
+                      variant="subtitle2"
+                      dir={resultPromptDirection}
+                      sx={{ textAlign: resultPromptDirection === 'rtl' ? 'right' : 'left' }}
+                    >
+                      {tt('quizQuestionShort')}
+                      {answer.questionIndex + 1}: {answer.prompt}
+                    </Typography>
+                    <Typography
+                      variant="body2"
+                      color={answer.isCorrect ? 'success.main' : 'error.main'}
+                      dir={resultAnswerDirection}
+                      sx={{ textAlign: resultAnswerDirection === 'rtl' ? 'right' : 'left' }}
+                    >
+                      {tt('quizYourAnswer')}: {answer.selectedAnswer || '—'}
                     </Typography>
                     {!answer.isCorrect && (
-                      <Typography variant="caption" color="text.secondary">
-                        Correct answer: {answer.correctAnswer}
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        dir={resultAnswerDirection}
+                        sx={{ textAlign: resultAnswerDirection === 'rtl' ? 'right' : 'left' }}
+                      >
+                        {tt('quizCorrectAnswer')}: {answer.correctAnswer}
                       </Typography>
                     )}
                   </Box>
@@ -464,7 +585,7 @@ export default function QuizPage({
       <Card>
         <CardContent>
           <Stack spacing={1.5}>
-            <Typography variant="h6">Quiz history</Typography>
+            <Typography variant="h6">{tt('quizHistory')}</Typography>
             {historyQuery.isLoading && <LinearProgress />}
             {historyQuery.data?.items.length ? (
               <Stack spacing={1}>
@@ -485,7 +606,7 @@ export default function QuizPage({
                   >
                     <Stack spacing={0.25}>
                       <Typography variant="subtitle2">
-                        {item.mode} • {item.level}
+                        {getQuizModeInfo(item.mode, tt).label} • {item.level}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
                         {new Date(item.startedAt).toLocaleString()} • {item.correctCount}/{item.questionCount} • {item.score}%
@@ -497,14 +618,14 @@ export default function QuizPage({
                       disabled={loadingAttemptId === item.id}
                       onClick={() => openHistoryAttempt(item.id)}
                     >
-                      {loadingAttemptId === item.id ? 'Loading...' : 'View result'}
+                      {loadingAttemptId === item.id ? tt('quizLoading') : tt('quizViewResult')}
                     </Button>
                   </Box>
                 ))}
               </Stack>
             ) : (
               <Typography variant="body2" color="text.secondary">
-                No quiz attempts yet.
+                {tt('quizNoAttempts')}
               </Typography>
             )}
           </Stack>

@@ -192,6 +192,9 @@ function App() {
   const tt = useCallback((key: Parameters<typeof t>[1]) => t(language as any, key), [language])
   const theme = useTheme()
   const isSmallScreen = useMediaQuery(theme.breakpoints.down('sm'))
+  const uiDirection = getDirection(language)
+  const isRtl = uiDirection === 'rtl'
+  const accountMenuHorizontal: 'left' | 'right' = isRtl ? 'left' : 'right'
   const userTimezone = useMemo(() => {
     try {
       return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
@@ -505,8 +508,8 @@ function App() {
   }, [dailyWords, maxDailyWordsAllowed, setDailyWords])
 
   useEffect(() => {
-    document.documentElement.dir = getDirection(language)
-  }, [language])
+    document.documentElement.dir = uiDirection
+  }, [uiDirection])
 
   useEffect(() => {
     if (!isSmallScreen) setMobileMenuOpen(false)
@@ -1105,7 +1108,7 @@ function App() {
   }
 
   return (
-    <Box className="relative min-h-screen text-slate-100">
+    <Box className="relative min-h-screen text-slate-100" dir={uiDirection}>
       <Snackbar
         open={toast.open}
         autoHideDuration={3000}
@@ -1133,6 +1136,7 @@ function App() {
               className="mx-auto w-full max-w-6xl"
               sx={{
                 display: 'flex',
+                flexDirection: 'row',
                 alignItems: 'center',
                 gap: 1,
                 py: 1,
@@ -1154,12 +1158,12 @@ function App() {
                 color="inherit"
                 aria-label="Open navigation menu"
                 onClick={() => setMobileMenuOpen(true)}
-                edge="end"
+                edge={isRtl ? 'start' : 'end'}
               >
                 <MenuIcon />
               </IconButton>
             </Toolbar>
-            <Drawer anchor="right" open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)}>
+            <Drawer anchor={isRtl ? 'left' : 'right'} open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)}>
               <Box
                 sx={{
                   width: 'min(82vw, 320px)',
@@ -1189,7 +1193,7 @@ function App() {
                       onClick={() => navigatePage('study')}
                       startIcon={<SchoolIcon fontSize="small" />}
                     >
-                      Study
+                      {tt('menuStudy')}
                     </Button>
                     <Button
                       size="small"
@@ -1197,7 +1201,7 @@ function App() {
                       onClick={() => navigatePage('quiz')}
                       startIcon={<QuizIcon fontSize="small" />}
                     >
-                      Quiz
+                      {tt('menuQuiz')}
                     </Button>
                     <Button
                       size="small"
@@ -1205,7 +1209,7 @@ function App() {
                       onClick={() => navigatePage('profile')}
                       startIcon={<PersonIcon fontSize="small" />}
                     >
-                      Profile
+                      {tt('menuProfile')}
                     </Button>
                     <Button
                       size="small"
@@ -1213,7 +1217,7 @@ function App() {
                       onClick={() => navigatePage('settings')}
                       startIcon={<SettingsIcon fontSize="small" />}
                     >
-                      Settings
+                      {tt('menuSettings')}
                     </Button>
                   </Stack>
                   {studyData?.isGuest ? (
@@ -1279,7 +1283,9 @@ function App() {
                       ))}
                     </Select>
                   </FormControl>
-                  <Box sx={{ display: 'flex', justifyContent: 'flex-start' }}>{statusChip}</Box>
+                  <Box sx={{ display: 'flex', justifyContent: isRtl ? 'flex-end' : 'flex-start' }}>
+                    {statusChip}
+                  </Box>
                 </Stack>
               </Box>
             </Drawer>
@@ -1289,7 +1295,8 @@ function App() {
             className="mx-auto w-full max-w-6xl"
             sx={{
               display: 'flex',
-              flexWrap: 'wrap',
+              flexDirection: 'row',
+              justifyContent: 'space-between',
               alignItems: 'center',
               gap: 1.5,
               py: 1,
@@ -1299,7 +1306,7 @@ function App() {
               direction="row"
               spacing={1}
               alignItems="center"
-              sx={{ flex: '1 1 auto', minWidth: 0, width: { lg: 'auto' } }}
+              sx={{ minWidth: 0, flexShrink: 0 }}
             >
               <Avatar
                 src="/word_ladder_logo.svg"
@@ -1309,15 +1316,25 @@ function App() {
               <Typography
                 variant="h6"
                 className="font-bold tracking-tight"
-                sx={{ flexGrow: 1, minWidth: 0, cursor: 'pointer' }}
+                sx={{ minWidth: 0, cursor: 'pointer' }}
                 onClick={() => navigatePage('study')}
               >
                 {tt('appTitle')}
               </Typography>
             </Stack>
 
-            <Stack direction="row" spacing={1} alignItems="center" sx={{ flex: '1 1 auto' }}>
-              <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+            <Stack
+              direction="row"
+              spacing={1}
+              alignItems="center"
+              sx={{ minWidth: 0 }}
+            >
+              <Stack
+                direction="row"
+                spacing={1}
+                alignItems="center"
+                sx={{ minWidth: 0 }}
+              >
                 <FormControl size="small" sx={{ minWidth: 130 }}>
                   <InputLabel id="lang-select-label">{tt('language')}</InputLabel>
                   <Select
@@ -1355,15 +1372,20 @@ function App() {
                 direction="row"
                 spacing={1}
                 alignItems="center"
-                sx={{ minWidth: 0, marginLeft: 'auto' }}
+                sx={{ minWidth: 0 }}
               >
                 {studyData?.isGuest ? (
                   <Button color="inherit" variant="outlined" startIcon={<LoginIcon />} onClick={openLoginModal}>
                     {tt('loginRegister')}
                   </Button>
                 ) : (
-                  <IconButton color="inherit" onClick={openAccountMenu} aria-label="Open account menu">
-                    <AccountCircleIcon />
+                  <IconButton
+                    color="inherit"
+                    onClick={openAccountMenu}
+                    aria-label="Open account menu"
+                    sx={{ p: 0.5 }}
+                  >
+                    <AccountCircleIcon sx={{ fontSize: 32 }} />
                   </IconButton>
                 )}
               </Stack>
@@ -1375,8 +1397,8 @@ function App() {
         anchorEl={accountMenuAnchorEl}
         open={accountMenuOpen}
         onClose={closeAccountMenu}
-        transformOrigin={{ horizontal: 'right', vertical: 'top' }}
-        anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
+        transformOrigin={{ horizontal: accountMenuHorizontal, vertical: 'top' }}
+        anchorOrigin={{ horizontal: accountMenuHorizontal, vertical: 'bottom' }}
       >
         <MenuItem disabled>
           <ListItemIcon>
@@ -1384,7 +1406,7 @@ function App() {
           </ListItemIcon>
           <ListItemText
             primary={studyData?.isGuest ? tt('guestChip') : displayName}
-            secondary={studyData?.isGuest ? 'Login as guest' : 'Login as'}
+            secondary={studyData?.isGuest ? tt('loginAsGuest') : tt('loginAs')}
           />
         </MenuItem>
         <Divider />
@@ -1392,25 +1414,25 @@ function App() {
           <ListItemIcon>
             <SchoolIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText>Study</ListItemText>
+          <ListItemText>{tt('menuStudy')}</ListItemText>
         </MenuItem>
         <MenuItem onClick={() => navigatePage('quiz')}>
           <ListItemIcon>
             <QuizIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText>Quiz</ListItemText>
+          <ListItemText>{tt('menuQuiz')}</ListItemText>
         </MenuItem>
         <MenuItem onClick={() => navigatePage('profile')}>
           <ListItemIcon>
             <PersonIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText>Profile</ListItemText>
+          <ListItemText>{tt('menuProfile')}</ListItemText>
         </MenuItem>
         <MenuItem onClick={() => navigatePage('settings')}>
           <ListItemIcon>
             <SettingsIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText>Settings</ListItemText>
+          <ListItemText>{tt('menuSettings')}</ListItemText>
         </MenuItem>
         {studyData?.isGuest ? (
           <MenuItem
@@ -1461,10 +1483,10 @@ function App() {
                 <Card>
                   <CardContent className="space-y-3">
                     <Typography variant="h5" className="font-bold tracking-tight">
-                      Quiz
+                      {tt('quizTitle')}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                      Sign in to start quizzes and track daily quiz history.
+                      {tt('quizSignInBody')}
                     </Typography>
                     <Button variant="contained" color="primary" startIcon={<LoginIcon />} onClick={openLoginModal}>
                       {tt('loginRegister')}
