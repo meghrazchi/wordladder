@@ -11,6 +11,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { QuizModule } from './modules/quiz/quiz.module';
 import { RewardsModule } from './modules/rewards/rewards.module';
+import { AiConversationModule } from './modules/ai-conversation/ai-conversation.module';
 import { ApiKeyGuard } from './common/guards/api-key.guard';
 import { RateLimitGuard } from './common/guards/rate-limit.guard';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
@@ -36,6 +37,7 @@ import { RateLimitService } from './common/services/rate-limit.service';
     AdminModule,
     QuizModule,
     RewardsModule,
+    AiConversationModule,
   ],
   providers: [
     RateLimitService,

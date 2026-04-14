@@ -36,6 +36,9 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-"Word Ladder <no-reply@wort.app>"}
       SENDMAIL_PATH: ${SENDMAIL_PATH:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.2}
+      OPENAI_API_URL: ${OPENAI_API_URL:-}
     depends_on:
       db:
         condition: service_healthy

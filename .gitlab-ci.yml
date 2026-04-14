@@ -183,7 +183,8 @@ admin:docker:
 #   DEPLOY_SSH_HOST, DEPLOY_SSH_USER, DEPLOY_SSH_KEY (private key), optional DEPLOY_SSH_PORT (default 22)
 #   DEPLOY_PATH (e.g. /opt/word-ladder)
 #   POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, DATABASE_URL, VITE_API_URL,
-#   GOOGLE_CLIENT_ID, VITE_GOOGLE_CLIENT_ID, RATE_LIMIT_* and other app secrets.
+#   GOOGLE_CLIENT_ID, VITE_GOOGLE_CLIENT_ID, OPENAI_API_KEY, OPENAI_MODEL, OPENAI_API_URL,
+#   RATE_LIMIT_* and other app secrets.
 deploy:production:
   stage: deploy
   image: docker:27.0.3
@@ -222,6 +223,7 @@ deploy:production:
   script:
     - set -euo pipefail
     - set -x
+    - '[ -n "${OPENAI_API_KEY:-}" ] || (echo "ERROR: OPENAI_API_KEY is required for production AI Conversation." && exit 1)'
     - export BACKEND_IMAGE="${BACKEND_IMAGE_NAME}:${CI_COMMIT_SHA}"
     - export FRONTEND_IMAGE="${FRONTEND_IMAGE_NAME}:${CI_COMMIT_SHA}"
     - export ADMIN_IMAGE="${ADMIN_IMAGE_NAME}:${CI_COMMIT_SHA}"
@@ -252,6 +254,9 @@ deploy:production:
       MAIL_FROM="${MAIL_FROM:-Wort Ladder <no-reply@wort.app>}"
       SENDMAIL_PATH=${SENDMAIL_PATH:-}
       APP_ORIGIN=${APP_ORIGIN:-https://web-word-ladder.meghrazchi.com}
+      OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      OPENAI_MODEL=${OPENAI_MODEL:-gpt-5.2}
+      OPENAI_API_URL=${OPENAI_API_URL:-}
       VITE_API_URL=${VITE_API_URL:-https://api-word-ladder.meghrazchi.com}
       VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID:-}
       VITE_API_BASE=${VITE_API_BASE:-${VITE_API_URL:-https://api-word-ladder.meghrazchi.com}/api}

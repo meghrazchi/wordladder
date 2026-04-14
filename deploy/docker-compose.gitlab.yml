@@ -37,6 +37,9 @@ services:
       MAIL_FROM: ${MAIL_FROM:-"Wort Ladder <word-ladder@meghrazchi.com>"}
       SENDMAIL_PATH: ${SENDMAIL_PATH:-}
       APP_ORIGIN: ${APP_ORIGIN:-https://web-word-ladder.meghrazchi.com}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.2}
+      OPENAI_API_URL: ${OPENAI_API_URL:-}
     ports:
       - "4000:4000"
     command: sh -c "npx prisma migrate deploy && node dist/src/main.js"

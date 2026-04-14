@@ -24,12 +24,20 @@ SMTP_USER=...
 SMTP_PASS=...
 MAIL_FROM="Wort Ladder <no-reply@wort-ladder.meghrazchi.com>"
 APP_ORIGIN=http://localhost:5173
+OPENAI_API_KEY=...
+OPENAI_MODEL=gpt-5.2
+# Optional override:
+# OPENAI_API_URL=https://api.openai.com/v1/chat/completions
 ```
 In production, set these as protected GitLab variables:
-- Required: `VITE_API_URL` (e.g., https://api-word-ladder.meghrazchi.com), `APP_ORIGIN` (e.g., https://web-word-ladder.meghrazchi.com), `APP_BASE_URL` (public frontend URL for environment metadata), `DATABASE_URL`, `POSTGRES_*`, `API_KEY`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, deploy SSH vars (`DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_KEY_BASE64`, `DEPLOY_PATH`, optional `DEPLOY_SSH_PORT`).
+- Required: `VITE_API_URL` (e.g., https://api-word-ladder.meghrazchi.com), `APP_ORIGIN` (e.g., https://web-word-ladder.meghrazchi.com), `APP_BASE_URL` (public frontend URL for environment metadata), `DATABASE_URL`, `POSTGRES_*`, `API_KEY`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `OPENAI_API_KEY`, deploy SSH vars (`DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_KEY_BASE64`, `DEPLOY_PATH`, optional `DEPLOY_SSH_PORT`).
 - Optional auth: `GOOGLE_CLIENT_ID` for backend token verification and `VITE_GOOGLE_CLIENT_ID` for the frontend Google sign-in button. In most setups they should be the same Google OAuth Web client ID.
+- Optional AI: `OPENAI_MODEL` (defaults to `gpt-5.2`), `OPENAI_API_URL` (defaults to OpenAI chat completions URL).
 - Optional rate limiting: `RATE_LIMIT_ENABLED`, `RATE_LIMIT_GLOBAL_LIMIT`, and `RATE_LIMIT_GLOBAL_WINDOW_MS` tune the backend global limiter. Sensitive auth and admin routes also have stricter route-specific caps in code.
 - Optional: `FRONTEND_PORT` (default 8080), `VITE_PWA_DISABLED` (default true), `JWT_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`, `GUEST_DAILY_WORDS`, `VOCAB_GUEST_DAILY_LIMIT`.
+
+Production deploy safety:
+- GitLab deploy job now fails fast when `OPENAI_API_KEY` is empty.
 
 ## Frontend (Vite + React + MUI + Tailwind)
 ```
@@ -82,6 +90,19 @@ Hooks live in `frontend/.husky`; lint-staged runs on frontend/back end. If hooks
 - `POST /api/sessions` / `GET /api/sessions` — session module
 - `POST /api/auth/register`, `/login`, `/google`, `/verify`, `/forgot-password`, `/reset-password`, `/refresh`
 - `GET /api/vocabulary/daily`, `/stats`, `POST /api/vocabulary/review`
+- `POST /api/ai-conversation/sessions/start`
+- `POST /api/ai-conversation/sessions/:sessionId/message`
+- `GET /api/ai-conversation/sessions`
+- `GET /api/ai-conversation/sessions/:sessionId`
+- `POST /api/ai-conversation/sessions/:sessionId/close`
+
+## AI Conversation Practice
+- Available for authenticated users only (not guest IDs).
+- Uses AI wallet tokens; each assistant reply costs 2 tokens.
+- Requires backend `OPENAI_API_KEY`.
+- Model selection:
+  - Default: `OPENAI_MODEL=gpt-5.2`
+  - Compatibility fallback is handled in backend when needed.
 
 ## Vocabulary import
 One-off: `docker compose run --rm -e DATABASE_URL=... backend sh -c "npm run db:import:vocab"` (uses `scripts/import-vocab-sql.ts`).

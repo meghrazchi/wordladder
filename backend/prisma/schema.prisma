@@ -94,6 +94,16 @@ enum RewardTransactionSource {
   AI_FEATURE
 }
 
+enum AiConversationMessageRole {
+  USER
+  ASSISTANT
+}
+
+enum AiConversationSessionStatus {
+  ACTIVE
+  CLOSED
+}
+
 model User {
   id             String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email          String               @unique
@@ -120,6 +130,7 @@ model User {
   quizAttempts   QuizAttempt[]
   rewardWallet   UserRewardWallet?
   rewardTransactions UserRewardTransaction[]
+  aiConversationSessions AiConversationSession[]
 
   @@index([role])
   @@index([status])
@@ -418,4 +429,40 @@ model QuizAnswer {
   @@unique([attemptId, questionIndex])
   @@index([attemptId])
   @@index([vocabularyId])
+}
+
+model AiConversationSession {
+  id                   String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId               String                    @db.Uuid
+  scenario             String
+  level                CEFRLevel
+  learningLanguageCode String                    @default("de")
+  uiLanguageCode       String                    @default("en")
+  status               AiConversationSessionStatus @default(ACTIVE)
+  totalTurns           Int                       @default(0)
+  totalUserMessages    Int                       @default(0)
+  totalAssistantMessages Int                     @default(0)
+  startedAt            DateTime                  @default(now())
+  lastMessageAt        DateTime                  @default(now())
+  createdAt            DateTime                  @default(now())
+  updatedAt            DateTime                  @updatedAt
+
+  user     User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages AiConversationMessage[]
+
+  @@index([userId, startedAt])
+  @@index([status, lastMessageAt])
+}
+
+model AiConversationMessage {
+  id         String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId  String                  @db.Uuid
+  role       AiConversationMessageRole
+  content    String                  @db.Text
+  tokenCost  Int                     @default(0)
+  createdAt  DateTime                @default(now())
+
+  session AiConversationSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
 }
