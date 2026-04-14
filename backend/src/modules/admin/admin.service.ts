@@ -1,7 +1,7 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailerService } from '../../common/mail/mailer.service';
-import { UserRole, UserStatus, VocabularyModerationStatus } from '@prisma/client';
+import { CEFRLevel, QuizAttemptStatus, QuizMode, UserRole, UserStatus, VocabularyModerationStatus } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -1061,6 +1061,177 @@ export class AdminService {
     return { message: 'Removed' };
   }
 
+  async quizStats(from?: string, to?: string) {
+    const now = new Date();
+    const fromDate = from ? new Date(from) : new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const toDate = to ? new Date(to) : now;
+    const last24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const last7d = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+    const [totalAttempts, completedAttempts, attempts24h, attempts7d, avgMetrics, byMode, byLevel, topUsers] =
+      await Promise.all([
+        this.prisma.quizAttempt.count({
+          where: { startedAt: { gte: fromDate, lte: toDate } },
+        }),
+        this.prisma.quizAttempt.count({
+          where: { startedAt: { gte: fromDate, lte: toDate }, status: QuizAttemptStatus.COMPLETED },
+        }),
+        this.prisma.quizAttempt.count({
+          where: { startedAt: { gte: last24h } },
+        }),
+        this.prisma.quizAttempt.count({
+          where: { startedAt: { gte: last7d } },
+        }),
+        this.prisma.quizAttempt.aggregate({
+          where: { status: QuizAttemptStatus.COMPLETED, startedAt: { gte: fromDate, lte: toDate } },
+          _avg: {
+            score: true,
+            accuracy: true,
+            durationSec: true,
+          },
+        }),
+        this.prisma.quizAttempt.groupBy({
+          by: ['mode'],
+          where: { startedAt: { gte: fromDate, lte: toDate } },
+          _count: { _all: true },
+        }),
+        this.prisma.quizAttempt.groupBy({
+          by: ['level'],
+          where: { startedAt: { gte: fromDate, lte: toDate } },
+          _count: { _all: true },
+        }),
+        this.prisma.$queryRaw<
+          {
+            userId: string;
+            email: string;
+            firstName: string | null;
+            lastName: string | null;
+            attempts: bigint;
+            avgScore: number | null;
+            avgAccuracy: number | null;
+          }[]
+        >`
+          SELECT
+            qa."userId" as "userId",
+            u.email as email,
+            u."firstName" as "firstName",
+            u."lastName" as "lastName",
+            count(*)::bigint as attempts,
+            avg(qa.score)::float as "avgScore",
+            avg(qa.accuracy)::float as "avgAccuracy"
+          FROM "QuizAttempt" qa
+          JOIN "User" u ON u.id = qa."userId"
+          WHERE qa."startedAt" >= ${fromDate} AND qa."startedAt" <= ${toDate}
+          GROUP BY qa."userId", u.email, u."firstName", u."lastName"
+          ORDER BY attempts DESC, "avgScore" DESC NULLS LAST
+          LIMIT 20
+        `,
+      ]);
+
+    return {
+      overview: {
+        totalAttempts,
+        completedAttempts,
+        attempts24h,
+        attempts7d,
+        completionRate: totalAttempts ? completedAttempts / totalAttempts : null,
+        averageScore: avgMetrics._avg.score ?? null,
+        averageAccuracy: avgMetrics._avg.accuracy ?? null,
+        averageDurationSec: avgMetrics._avg.durationSec ?? null,
+      },
+      byMode: byMode.map((entry) => ({
+        mode: entry.mode,
+        count: entry._count._all,
+      })),
+      byLevel: byLevel.map((entry) => ({
+        level: entry.level,
+        count: entry._count._all,
+      })),
+      topUsers: topUsers.map((entry) => ({
+        userId: entry.userId,
+        email: entry.email,
+        firstName: entry.firstName,
+        lastName: entry.lastName,
+        attempts: Number(entry.attempts),
+        avgScore: entry.avgScore ?? null,
+        avgAccuracy: entry.avgAccuracy ?? null,
+      })),
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  async listQuizResults(
+    skip = 0,
+    take = 20,
+    query?: string,
+    level?: string,
+    mode?: string,
+  ) {
+    const parsedLevel = level ? this.parseCefrLevel(level) : undefined;
+    const parsedMode = mode ? this.parseQuizMode(mode) : undefined;
+
+    const where: any = {};
+    if (parsedLevel) where.level = parsedLevel;
+    if (parsedMode) where.mode = parsedMode;
+    if (query?.trim()) {
+      const q = query.trim();
+      where.user = {
+        OR: [
+          { email: { contains: q, mode: 'insensitive' } },
+          { firstName: { contains: q, mode: 'insensitive' } },
+          { lastName: { contains: q, mode: 'insensitive' } },
+        ],
+      };
+    }
+
+    const [total, items] = await Promise.all([
+      this.prisma.quizAttempt.count({ where }),
+      this.prisma.quizAttempt.findMany({
+        where,
+        skip,
+        take,
+        orderBy: { startedAt: 'desc' },
+        include: {
+          user: {
+            select: {
+              id: true,
+              email: true,
+              firstName: true,
+              lastName: true,
+            },
+          },
+          _count: {
+            select: {
+              answers: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    return {
+      total,
+      items: items.map((item) => ({
+        id: item.id,
+        userId: item.userId,
+        userEmail: item.user.email,
+        firstName: item.user.firstName,
+        lastName: item.user.lastName,
+        level: item.level,
+        mode: item.mode,
+        questionCount: item.questionCount,
+        answeredCount: item._count.answers,
+        correctCount: item.correctCount,
+        score: item.score,
+        accuracy: item.accuracy,
+        status: item.status,
+        durationSec: item.durationSec,
+        startedAt: item.startedAt,
+        finishedAt: item.finishedAt,
+      })),
+    };
+  }
+
   private parseModerationStatus(status: string): VocabularyModerationStatus {
     if (!Object.values(VocabularyModerationStatus).includes(status as VocabularyModerationStatus)) {
       throw new BadRequestException('Invalid moderation status');
@@ -1080,6 +1251,20 @@ export class AdminService {
       throw new BadRequestException('Invalid user status');
     }
     return status as UserStatus;
+  }
+
+  private parseQuizMode(mode: string): QuizMode {
+    if (!Object.values(QuizMode).includes(mode as QuizMode)) {
+      throw new BadRequestException('Invalid quiz mode');
+    }
+    return mode as QuizMode;
+  }
+
+  private parseCefrLevel(level: string): CEFRLevel {
+    if (!Object.values(CEFRLevel).includes(level as CEFRLevel)) {
+      throw new BadRequestException('Invalid CEFR level');
+    }
+    return level as CEFRLevel;
   }
 
   private resolveUserAuthWhere(authMethod: string) {

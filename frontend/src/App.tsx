@@ -9,6 +9,7 @@ import LogoutIcon from '@mui/icons-material/Logout'
 import PersonIcon from '@mui/icons-material/Person'
 import ReplayIcon from '@mui/icons-material/Replay'
 import ScheduleIcon from '@mui/icons-material/Schedule'
+import QuizIcon from '@mui/icons-material/Quiz'
 import SchoolIcon from '@mui/icons-material/School'
 import SettingsIcon from '@mui/icons-material/Settings'
 import SwipeLeftIcon from '@mui/icons-material/SwipeLeft'
@@ -83,6 +84,7 @@ import type {
 } from './api/vocabulary'
 import { useAppStore } from './state/useAppStore'
 import { LANG_OPTIONS, getDirection, sortLanguageOptions, t } from './i18n'
+import QuizPage from './features/quiz/QuizPage'
 
 const SPEECH_LANG_MAP: Record<string, string> = {
   ar: 'ar-SA',
@@ -144,7 +146,7 @@ function App() {
   const [deck, setDeck] = useState<VocabularyCard[]>([])
   const [swipe, setSwipe] = useState<'left' | 'right' | null>(null)
   const [stats, setStats] = useState<UserStats>()
-  const [activePage, setActivePage] = useState<'study' | 'settings' | 'profile'>('study')
+  const [activePage, setActivePage] = useState<'study' | 'quiz' | 'settings' | 'profile'>('study')
   const [accountMenuAnchorEl, setAccountMenuAnchorEl] = useState<null | HTMLElement>(null)
   const [showRegistrationPrompt, setShowRegistrationPrompt] = useState(false)
   const [showAuthModal, setShowAuthModal] = useState(false)
@@ -820,7 +822,7 @@ function App() {
   const closeAccountMenu = () => setAccountMenuAnchorEl(null)
   const openAccountMenu = (event: MouseEvent<HTMLElement>) =>
     setAccountMenuAnchorEl(event.currentTarget)
-  const navigatePage = (page: 'study' | 'settings' | 'profile') => {
+  const navigatePage = (page: 'study' | 'quiz' | 'settings' | 'profile') => {
     setActivePage(page)
     closeAccountMenu()
     setMobileMenuOpen(false)
@@ -1191,6 +1193,14 @@ function App() {
                     </Button>
                     <Button
                       size="small"
+                      variant={activePage === 'quiz' ? 'contained' : 'outlined'}
+                      onClick={() => navigatePage('quiz')}
+                      startIcon={<QuizIcon fontSize="small" />}
+                    >
+                      Quiz
+                    </Button>
+                    <Button
+                      size="small"
                       variant={activePage === 'profile' ? 'contained' : 'outlined'}
                       onClick={() => navigatePage('profile')}
                       startIcon={<PersonIcon fontSize="small" />}
@@ -1384,6 +1394,12 @@ function App() {
           </ListItemIcon>
           <ListItemText>Study</ListItemText>
         </MenuItem>
+        <MenuItem onClick={() => navigatePage('quiz')}>
+          <ListItemIcon>
+            <QuizIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Quiz</ListItemText>
+        </MenuItem>
         <MenuItem onClick={() => navigatePage('profile')}>
           <ListItemIcon>
             <PersonIcon fontSize="small" />
@@ -1439,6 +1455,37 @@ function App() {
           </Box>
         )}
         <Grid container spacing={3} alignItems="stretch">
+          {activePage === 'quiz' && (
+            <Grid item xs={12}>
+              {studyData?.isGuest ? (
+                <Card>
+                  <CardContent className="space-y-3">
+                    <Typography variant="h5" className="font-bold tracking-tight">
+                      Quiz
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      Sign in to start quizzes and track daily quiz history.
+                    </Typography>
+                    <Button variant="contained" color="primary" startIcon={<LoginIcon />} onClick={openLoginModal}>
+                      {tt('loginRegister')}
+                    </Button>
+                  </CardContent>
+                </Card>
+              ) : (
+                <QuizPage
+                  userId={userId!}
+                  availableLevels={availableLevels}
+                  defaultLevel={level}
+                  learningLang={learningLang}
+                  uiLang={language}
+                  timezone={userTimezone}
+                  setId={selectedSetId || undefined}
+                  deckVocabularyIds={deck.map((card) => card.id)}
+                />
+              )}
+            </Grid>
+          )}
+
           {activePage === 'study' && (
             <Grid item xs={12} md={7}>
             <Card
@@ -1517,7 +1564,8 @@ function App() {
             </Grid>
           )}
 
-          <Grid item xs={12} md={activePage === 'study' ? 5 : 8}>
+          {activePage !== 'quiz' && (
+            <Grid item xs={12} md={activePage === 'study' ? 5 : 8}>
             <Stack gap={2}>
               {activePage === 'profile' &&
                 (studyData?.isGuest ? (
@@ -1835,6 +1883,7 @@ function App() {
               )}
             </Stack>
           </Grid>
+          )}
         </Grid>
       </Container>
 

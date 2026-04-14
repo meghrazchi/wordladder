@@ -424,7 +424,7 @@ export class VocabularyService {
           to_char(("reviewedAt" AT TIME ZONE ${resolvedTimezone})::date, 'YYYY-MM-DD') AS day,
           count(*)::bigint AS reviews
         FROM "ReviewEvent"
-        WHERE "userId" = ${resolvedUserId}
+        WHERE "userId" = ${resolvedUserId}::uuid
         GROUP BY 1
         ORDER BY 1 ASC
       `,

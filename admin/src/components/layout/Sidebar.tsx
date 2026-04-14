@@ -10,6 +10,7 @@ import PeopleIcon from '@mui/icons-material/People';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
 import LibraryBooksIcon from '@mui/icons-material/LibraryBooks';
 import SettingsIcon from '@mui/icons-material/Settings';
+import QuizIcon from '@mui/icons-material/Quiz';
 import type { ViewKey } from '../../app/routes';
 import React from 'react';
 
@@ -18,6 +19,7 @@ const items: { label: string; value: ViewKey; icon: React.ReactElement }[] = [
   { label: 'Users', value: 'users', icon: <PeopleIcon /> },
   { label: 'Moderation', value: 'moderation', icon: <FactCheckIcon /> },
   { label: 'Vocabulary', value: 'vocab', icon: <LibraryBooksIcon /> },
+  { label: 'Quiz', value: 'quizStats', icon: <QuizIcon /> },
   { label: 'Settings', value: 'settings', icon: <SettingsIcon /> },
 ];
 

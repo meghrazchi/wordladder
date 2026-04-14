@@ -168,4 +168,25 @@ export class AdminController {
   removeItem(@Param('id') id: string, @Param('vocabId') vocabId: string) {
     return this.admin.removeItemFromSet(id, vocabId);
   }
+
+  @Get('quizzes/stats')
+  quizStats(
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.admin.quizStats(from, to);
+  }
+
+  @Get('quizzes/results')
+  quizResults(
+    @Query('page') page = 1,
+    @Query('limit') limit = 20,
+    @Query('q') query?: string,
+    @Query('level') level?: string,
+    @Query('mode') mode?: string,
+  ) {
+    const take = Math.min(Number(limit) || 20, 100);
+    const skip = (Number(page) - 1) * take;
+    return this.admin.listQuizResults(skip, take, query, level, mode);
+  }
 }

@@ -8,6 +8,7 @@ import VocabAddPage from '../features/vocab/VocabAddPage';
 import VocabSetsPage from '../features/vocab/VocabSetsPage';
 import VocabSetEditPage from '../features/vocab/VocabSetEditPage';
 import SettingsPage from '../features/settings/SettingsPage';
+import QuizStatsPage from '../features/quiz/QuizStatsPage';
 
 export type ViewKey =
   | 'stats'
@@ -18,7 +19,8 @@ export type ViewKey =
   | 'vocabAdd'
   | 'vocabSets'
   | 'vocabSetEdit'
-  | 'settings';
+  | 'settings'
+  | 'quizStats';
 
 export const routes: Record<ViewKey, { label: string; component: ReactElement }> = {
   stats: { label: 'Overview', component: <StatsPage /> },
@@ -30,4 +32,5 @@ export const routes: Record<ViewKey, { label: string; component: ReactElement }>
   vocabSets: { label: 'Manage Sets', component: <VocabSetsPage /> },
   vocabSetEdit: { label: 'Edit Set', component: <VocabSetEditPage /> },
   settings: { label: 'Settings', component: <SettingsPage /> },
+  quizStats: { label: 'Quiz', component: <QuizStatsPage /> },
 };

@@ -44,7 +44,7 @@ export default function App() {
   const [view, setView] = useState<ViewKey>(() => {
     const saved = loadView() as ViewKey | null;
     return saved &&
-      ['stats', 'users', 'moderation', 'vocab', 'vocabEdit', 'vocabAdd', 'vocabSets', 'vocabSetEdit', 'settings'].includes(saved)
+      ['stats', 'users', 'moderation', 'vocab', 'vocabEdit', 'vocabAdd', 'vocabSets', 'vocabSetEdit', 'settings', 'quizStats'].includes(saved)
       ? saved
       : 'stats';
   });
