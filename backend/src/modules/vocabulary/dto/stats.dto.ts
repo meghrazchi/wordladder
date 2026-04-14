@@ -62,4 +62,22 @@ export class UserStatsDto {
 
   @ApiProperty({ type: [StatsBadgeDto] })
   badges!: StatsBadgeDto[];
+
+  @ApiProperty()
+  activityPoints!: number;
+
+  @ApiProperty()
+  aiTokens!: number;
+
+  @ApiProperty()
+  pointsToNextBonus!: number;
+
+  @ApiProperty()
+  nextBonusAtPoints!: number;
+
+  @ApiProperty()
+  pointsPerBonusCycle!: number;
+
+  @ApiProperty()
+  bonusTokensPerCycle!: number;
 }

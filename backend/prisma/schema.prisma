@@ -79,6 +79,21 @@ enum QuizAttemptStatus {
   ABANDONED
 }
 
+enum RewardTransactionType {
+  POINTS_EARNED
+  TOKENS_GRANTED
+  TOKENS_SPENT
+}
+
+enum RewardTransactionSource {
+  REVIEW_PASS
+  REVIEW_RETRY
+  QUIZ_COMPLETED
+  ACTIVITY_MILESTONE
+  ADMIN_GRANT
+  AI_FEATURE
+}
+
 model User {
   id             String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email          String               @unique
@@ -103,10 +118,44 @@ model User {
   passwordResets PasswordReset[]
   reviewEvents   ReviewEvent[]
   quizAttempts   QuizAttempt[]
+  rewardWallet   UserRewardWallet?
+  rewardTransactions UserRewardTransaction[]
 
   @@index([role])
   @@index([status])
   @@index([convertedAt])
+}
+
+model UserRewardWallet {
+  id                        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                    String   @unique @db.Uuid
+  activityPoints            Int      @default(0)
+  aiTokens                  Int      @default(30)
+  lifetimePoints            Int      @default(0)
+  lifetimeBonusTokens       Int      @default(0)
+  lifetimeAdminGrantedTokens Int     @default(0)
+  lifetimeSpentTokens       Int      @default(0)
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserRewardTransaction {
+  id          String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String                 @db.Uuid
+  type        RewardTransactionType
+  source      RewardTransactionSource
+  pointsDelta Int                    @default(0)
+  tokensDelta Int                    @default(0)
+  note        String?                @db.Text
+  metadata    Json?
+  createdAt   DateTime               @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([source, createdAt])
 }
 
 model EmailVerification {

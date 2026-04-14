@@ -11,6 +11,11 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ConfigService as AppConfigService } from '../config/config.service';
+import {
+  BONUS_TOKENS_PER_CYCLE,
+  POINTS_PER_BONUS_CYCLE,
+  RewardsService,
+} from '../rewards/rewards.service';
 import { GetDailyQueryDto } from './dto/get-daily-query.dto';
 import { RecordReviewDto } from './dto/record-review.dto';
 import {
@@ -38,6 +43,7 @@ export class VocabularyService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly appConfig: AppConfigService,
+    private readonly rewardsService: RewardsService,
   ) {}
 
   async getDaily(query: GetDailyQueryDto): Promise<DailyStudyResponseDto> {
@@ -322,6 +328,10 @@ export class VocabularyService {
       data: {},
     });
 
+    if (resolvedUserId) {
+      await this.rewardsService.recordReviewActivity(resolvedUserId, dto.outcome);
+    }
+
     return this.toProgressDto(progress);
   }
 
@@ -405,7 +415,7 @@ export class VocabularyService {
     if (!resolvedUserId) {
       return this.buildEmptyStats(userId ?? 'guest');
     }
-    const [passed, retried, totalSeen, settings, dailyReviewRows] = await Promise.all([
+    const [passed, retried, totalSeen, settings, dailyReviewRows, wallet] = await Promise.all([
       this.prisma.vocabularyProgress.count({
         where: { userId: resolvedUserId, reviewOutcome: ReviewOutcome.PASS },
       }),
@@ -428,6 +438,7 @@ export class VocabularyService {
         GROUP BY 1
         ORDER BY 1 ASC
       `,
+      this.rewardsService.getWalletByUserId(resolvedUserId),
     ]);
 
     const weeklyTarget = this.clamp(
@@ -482,6 +493,12 @@ export class VocabularyService {
       weeklyCompletionRate,
       lastActiveDate,
       badges,
+      activityPoints: wallet.activityPoints,
+      aiTokens: wallet.aiTokens,
+      pointsToNextBonus: wallet.pointsToNextBonus,
+      nextBonusAtPoints: wallet.nextBonusAtPoints,
+      pointsPerBonusCycle: wallet.pointsPerBonusCycle,
+      bonusTokensPerCycle: wallet.bonusTokensPerCycle,
     };
   }
 
@@ -573,6 +590,12 @@ export class VocabularyService {
         weeklyCompleted: 0,
         weeklyTarget,
       }),
+      activityPoints: 0,
+      aiTokens: 0,
+      pointsToNextBonus: POINTS_PER_BONUS_CYCLE,
+      nextBonusAtPoints: POINTS_PER_BONUS_CYCLE,
+      pointsPerBonusCycle: POINTS_PER_BONUS_CYCLE,
+      bonusTokensPerCycle: BONUS_TOKENS_PER_CYCLE,
     };
   }
 
@@ -763,6 +786,9 @@ export class VocabularyService {
             lastName: 'User',
             status: 'ACTIVE',
             role: 'USER',
+            rewardWallet: {
+              create: {},
+            },
           },
         });
         return created.id;
@@ -792,6 +818,9 @@ export class VocabularyService {
         lastName: 'Learner',
         status: 'ACTIVE',
         role: 'USER',
+        rewardWallet: {
+          create: {},
+        },
       },
     });
 

@@ -6,6 +6,7 @@ import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { hashPassword } from '../../common/auth/password.util';
+import { DEFAULT_BASE_AI_TOKENS, RewardsService } from '../rewards/rewards.service';
 
 @Injectable()
 export class AdminService {
@@ -13,6 +14,7 @@ export class AdminService {
     private readonly prisma: PrismaService,
     private readonly mailer: MailerService,
     private readonly config: ConfigService,
+    private readonly rewardsService: RewardsService,
   ) {}
 
   async stats() {
@@ -406,6 +408,7 @@ export class AdminService {
       googleUsers,
       hybridUsers,
       progressRows,
+      rewardTotals,
     ] = await Promise.all([
       this.prisma.user.count(),
       this.prisma.user.count({ where: { status: UserStatus.ACTIVE } }),
@@ -435,6 +438,12 @@ export class AdminService {
           userId: { not: null },
         },
       }),
+      this.prisma.userRewardWallet.aggregate({
+        _sum: {
+          activityPoints: true,
+          aiTokens: true,
+        },
+      }),
     ]);
 
     return {
@@ -449,6 +458,10 @@ export class AdminService {
         hybrid: hybridUsers,
       },
       progressRows,
+      rewardTotals: {
+        activityPoints: rewardTotals._sum.activityPoints ?? 0,
+        aiTokens: rewardTotals._sum.aiTokens ?? 0,
+      },
     };
   }
 
@@ -510,6 +523,12 @@ export class AdminService {
               progresses: true,
             },
           },
+          rewardWallet: {
+            select: {
+              activityPoints: true,
+              aiTokens: true,
+            },
+          },
         },
       }),
       this.prisma.user.count({ where }),
@@ -532,6 +551,8 @@ export class AdminService {
         convertedAt: item.convertedAt,
         progressCount: item._count.progresses,
         authMethod: this.resolveUserAuthMethod(item.passwordHash, item.googleSubject),
+        activityPoints: item.rewardWallet?.activityPoints ?? 0,
+        aiTokens: item.rewardWallet?.aiTokens ?? DEFAULT_BASE_AI_TOKENS,
       })),
     };
   }
@@ -724,6 +745,14 @@ export class AdminService {
     return {
       message: `Progress reset for ${user.email}`,
       deletedCount: deleted.count,
+    };
+  }
+
+  async grantUserAiTokens(id: string, tokens: number, reason?: string) {
+    const wallet = await this.rewardsService.grantTokensByAdmin(id, tokens, reason);
+    return {
+      message: `Granted ${tokens} AI tokens`,
+      wallet,
     };
   }
 

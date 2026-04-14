@@ -11,6 +11,7 @@ import { ReviewOutcome, StudyStatus, User, UserStatus, VocabularyProgress } from
 import { MailerService } from '../../common/mail/mailer.service';
 import { OAuth2Client, TokenPayload } from 'google-auth-library';
 import { hashPassword, verifyPassword } from '../../common/auth/password.util';
+import { DEFAULT_BASE_AI_TOKENS, RewardsService } from '../rewards/rewards.service';
 
 @Injectable()
 export class AuthService {
@@ -22,6 +23,7 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly mailer: MailerService,
+    private readonly rewardsService: RewardsService,
   ) {}
 
   private hashPassword(plain: string): string {
@@ -240,6 +242,11 @@ export class AuthService {
                 },
               }
             : undefined,
+          rewardWallet: {
+            create: {
+              aiTokens: DEFAULT_BASE_AI_TOKENS,
+            },
+          },
         },
       });
 
@@ -307,6 +314,7 @@ export class AuthService {
     });
 
     await this.attachGuestProgress(authenticatedUser, dto.guestId);
+    await this.rewardsService.getWalletByUserId(authenticatedUser.id);
 
     const { accessToken, refreshToken } = await this.createTokenPair(authenticatedUser);
 
@@ -342,6 +350,7 @@ export class AuthService {
     });
 
     await this.attachGuestProgress(authenticatedUser, dto.guestId);
+    await this.rewardsService.getWalletByUserId(authenticatedUser.id);
 
     return this.createTokenPair(authenticatedUser);
   }
@@ -397,6 +406,11 @@ export class AuthService {
           status: UserStatus.ACTIVE,
           registeredAt: lastLoginAt,
           lastLoginAt,
+          rewardWallet: {
+            create: {
+              aiTokens: DEFAULT_BASE_AI_TOKENS,
+            },
+          },
         },
       });
     } else {
@@ -415,6 +429,7 @@ export class AuthService {
     }
 
     await this.attachGuestProgress(user, dto.guestId);
+    await this.rewardsService.getWalletByUserId(user.id);
 
     return this.createTokenPair(user);
   }

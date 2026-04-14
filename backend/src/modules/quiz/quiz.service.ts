@@ -20,6 +20,7 @@ import {
   StartQuizDto,
 } from './dto/quiz.dto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { RewardsService } from '../rewards/rewards.service';
 
 type QuizQuestionSnapshot = {
   questionIndex: number;
@@ -33,7 +34,10 @@ type QuizQuestionSnapshot = {
 export class QuizService {
   private readonly maxDailyAttempts = 5;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly rewardsService: RewardsService,
+  ) {}
 
   async startQuiz(dto: StartQuizDto) {
     const userId = await this.resolveUserId(dto.userId);
@@ -184,6 +188,8 @@ export class QuizService {
         },
       }),
     ]);
+
+    await this.rewardsService.recordQuizCompletion(userId, correctCount, total);
 
     return {
       attemptId: attempt.id,

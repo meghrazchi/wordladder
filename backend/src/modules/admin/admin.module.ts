@@ -7,9 +7,10 @@ import { AdminService } from './admin.service';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { MailerService } from '../../common/mail/mailer.service';
+import { RewardsModule } from '../rewards/rewards.module';
 
 @Module({
-  imports: [ConfigModule, JwtModule.register({}), PrismaModule],
+  imports: [ConfigModule, JwtModule.register({}), PrismaModule, RewardsModule],
   controllers: [AdminController],
   providers: [AdminService, JwtAuthGuard, RolesGuard, MailerService],
 })

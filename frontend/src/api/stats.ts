@@ -14,6 +14,12 @@ export type UserStats = {
   weeklyRemaining: number
   weeklyCompletionRate: number
   lastActiveDate?: string
+  activityPoints: number
+  aiTokens: number
+  pointsToNextBonus: number
+  nextBonusAtPoints: number
+  pointsPerBonusCycle: number
+  bonusTokensPerCycle: number
   badges: Array<{
     key: string
     title: string

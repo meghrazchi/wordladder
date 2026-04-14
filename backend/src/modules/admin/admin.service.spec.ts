@@ -37,6 +37,10 @@ describe('AdminService', () => {
     get: jest.fn(),
   } as unknown as ConfigService;
 
+  const rewards = {
+    grantTokensByAdmin: jest.fn(),
+  };
+
   const baseUser = {
     id: 'u1',
     email: 'user@test.com',
@@ -71,7 +75,7 @@ describe('AdminService', () => {
       name: 'Updated Name',
     });
 
-    const service = new AdminService(prisma, mailer, config);
+    const service = new AdminService(prisma, mailer, config, rewards as any);
 
     const result = await service.updateUser('u1', {
       firstName: 'Updated',
@@ -95,7 +99,7 @@ describe('AdminService', () => {
     prisma.user.findUnique = jest.fn().mockResolvedValue(baseUser);
     prisma.user.update = jest.fn().mockResolvedValue(baseUser);
 
-    const service = new AdminService(prisma, mailer, config);
+    const service = new AdminService(prisma, mailer, config, rewards as any);
 
     await service.updateUser('u1', {
       role: UserRole.USER,
@@ -117,7 +121,7 @@ describe('AdminService', () => {
   it('rejects a blank password when it is explicitly provided', async () => {
     prisma.user.findUnique = jest.fn().mockResolvedValue(baseUser);
 
-    const service = new AdminService(prisma, mailer, config);
+    const service = new AdminService(prisma, mailer, config, rewards as any);
 
     await expect(
       service.updateUser('u1', {
@@ -130,7 +134,7 @@ describe('AdminService', () => {
   it('rejects an empty first name', async () => {
     prisma.user.findUnique = jest.fn().mockResolvedValue(baseUser);
 
-    const service = new AdminService(prisma, mailer, config);
+    const service = new AdminService(prisma, mailer, config, rewards as any);
 
     await expect(
       service.updateUser('u1', {
@@ -143,7 +147,7 @@ describe('AdminService', () => {
   it('rejects an empty last name', async () => {
     prisma.user.findUnique = jest.fn().mockResolvedValue(baseUser);
 
-    const service = new AdminService(prisma, mailer, config);
+    const service = new AdminService(prisma, mailer, config, rewards as any);
 
     await expect(
       service.updateUser('u1', {
@@ -156,7 +160,7 @@ describe('AdminService', () => {
   it('rejects unchanged user updates', async () => {
     prisma.user.findUnique = jest.fn().mockResolvedValue(baseUser);
 
-    const service = new AdminService(prisma, mailer, config);
+    const service = new AdminService(prisma, mailer, config, rewards as any);
 
     await expect(
       service.updateUser('u1', {
@@ -172,7 +176,7 @@ describe('AdminService', () => {
   it('throws when the target user does not exist', async () => {
     prisma.user.findUnique = jest.fn().mockResolvedValue(null);
 
-    const service = new AdminService(prisma, mailer, config);
+    const service = new AdminService(prisma, mailer, config, rewards as any);
 
     await expect(service.updateUser('missing', { role: UserRole.USER })).rejects.toBeInstanceOf(
       NotFoundException,

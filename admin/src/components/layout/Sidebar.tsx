@@ -33,6 +33,7 @@ export function Sidebar({ view, setView, close }: Props) {
         bgcolor: (theme) => theme.palette.primary.main,
         color: (theme) => theme.palette.primary.contrastText,
         height: '100%',
+        overflowY: 'auto',
       }}
     >
       <List>
@@ -53,7 +54,14 @@ export function Sidebar({ view, setView, close }: Props) {
               '&:hover': { bgcolor: (theme) => theme.palette.primary.dark },
             }}
           >
-            <ListItemIcon>{item.icon}</ListItemIcon>
+            <ListItemIcon
+              sx={{
+                color: (theme) => theme.palette.primary.contrastText,
+                minWidth: 36,
+              }}
+            >
+              {item.icon}
+            </ListItemIcon>
             <ListItemText primary={item.label} />
           </ListItemButton>
         ))}

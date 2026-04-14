@@ -75,6 +75,9 @@ describe('AuthService', () => {
   const mailer = {
     sendMail: jest.fn(),
   } as unknown as MailerService;
+  const rewards = {
+    getWalletByUserId: jest.fn().mockResolvedValue(undefined),
+  };
 
   const mockRandomBytes = randomBytes as jest.Mock;
 
@@ -85,7 +88,7 @@ describe('AuthService', () => {
 
   it('throws BadRequest when registering an existing email', async () => {
     prisma.user.findUnique = jest.fn().mockResolvedValue({ id: 'u1' });
-    const service = new AuthService(prisma, jwtService, config, mailer);
+    const service = new AuthService(prisma, jwtService, config, mailer, rewards as any);
 
     await expect(
       service.register({
@@ -108,7 +111,7 @@ describe('AuthService', () => {
     prisma.emailVerification.create = jest.fn().mockResolvedValue({ id: 'v1' });
     mailer.sendMail = jest.fn().mockResolvedValue(undefined);
 
-    const service = new AuthService(prisma, jwtService, config, mailer);
+    const service = new AuthService(prisma, jwtService, config, mailer, rewards as any);
 
     const result = await service.register({
       email: 'new@test.com',
@@ -132,7 +135,7 @@ describe('AuthService', () => {
   });
 
   it('rejects login with an invalid password', async () => {
-    const service = new AuthService(prisma, jwtService, config, mailer);
+    const service = new AuthService(prisma, jwtService, config, mailer, rewards as any);
     const passwordHash = (service as any).hashPassword('Correct123');
 
     prisma.user.findUnique = jest.fn().mockResolvedValue({
@@ -148,7 +151,7 @@ describe('AuthService', () => {
   });
 
   it('logs in with valid credentials and returns tokens', async () => {
-    const service = new AuthService(prisma, jwtService, config, mailer);
+    const service = new AuthService(prisma, jwtService, config, mailer, rewards as any);
     // use service hashing helper to create a valid stored hash
     const passwordHash = (service as any).hashPassword('Pass1234');
 
@@ -189,7 +192,7 @@ describe('AuthService', () => {
   });
 
   it('transfers guest progress into an existing account on login', async () => {
-    const service = new AuthService(prisma, jwtService, config, mailer);
+    const service = new AuthService(prisma, jwtService, config, mailer, rewards as any);
     const passwordHash = (service as any).hashPassword('Pass1234');
 
     prisma.user.findUnique = jest.fn().mockResolvedValue({
@@ -306,7 +309,7 @@ describe('AuthService', () => {
       }),
     });
 
-    const service = new AuthService(prisma, jwtService, config, mailer);
+    const service = new AuthService(prisma, jwtService, config, mailer, rewards as any);
     const result = await service.loginWithGoogle({ idToken: 'google-id-token' });
 
     expect(verifyIdTokenMock).toHaveBeenCalledWith({
@@ -371,7 +374,7 @@ describe('AuthService', () => {
       }),
     });
 
-    const service = new AuthService(prisma, jwtService, config, mailer);
+    const service = new AuthService(prisma, jwtService, config, mailer, rewards as any);
     const result = await service.loginWithGoogle({ idToken: 'google-id-token-2' });
 
     expect(prisma.user.update).toHaveBeenCalledWith(

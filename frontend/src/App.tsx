@@ -908,6 +908,8 @@ function App() {
       ? [
           { label: 'Streak', value: `${stats.currentStreak}d` },
           { label: 'Weekly Goal', value: `${stats.weeklyCompleted}/${stats.weeklyTarget}` },
+          { label: 'AI Tokens', value: stats.aiTokens },
+          { label: 'Activity Points', value: stats.activityPoints },
           { label: tt('passed'), value: stats.passed },
           { label: tt('retried'), value: stats.retried },
         ]
@@ -1635,6 +1637,25 @@ function App() {
                             variant="outlined"
                           />
                         </Stack>
+                        {stats ? (
+                          <Card variant="outlined">
+                            <CardContent className="space-y-2">
+                              <Typography variant="subtitle2">AI wallet</Typography>
+                              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                                <Chip color="primary" label={`AI tokens: ${stats.aiTokens}`} />
+                                <Chip
+                                  variant="outlined"
+                                  label={`Activity points: ${stats.activityPoints}`}
+                                />
+                              </Stack>
+                              <Typography variant="caption" color="text.secondary">
+                                Next bonus: {stats.pointsToNextBonus} points to reach{' '}
+                                {stats.nextBonusAtPoints} (+{stats.bonusTokensPerCycle} tokens every{' '}
+                                {stats.pointsPerBonusCycle} points)
+                              </Typography>
+                            </CardContent>
+                          </Card>
+                        ) : null}
                       </CardContent>
                     </Card>
                   </>

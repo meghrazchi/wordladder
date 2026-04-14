@@ -5,11 +5,13 @@ import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { MailerService } from '../../common/mail/mailer.service';
+import { RewardsModule } from '../rewards/rewards.module';
 
 @Module({
   imports: [
     ConfigModule,
     PrismaModule,
+    RewardsModule,
     JwtModule.register({}),
   ],
   providers: [AuthService, MailerService],

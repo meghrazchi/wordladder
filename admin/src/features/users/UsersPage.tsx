@@ -38,6 +38,7 @@ import SendIcon from '@mui/icons-material/Send';
 import DeleteIcon from '@mui/icons-material/Delete';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import EditIcon from '@mui/icons-material/Edit';
+import AddCircleOutlineIcon from '@mui/icons-material/AddCircleOutline';
 import LoadingState from '../../components/common/LoadingState';
 import ErrorState from '../../components/common/ErrorState';
 
@@ -53,6 +54,10 @@ type UsersSummary = {
     hybrid: number;
   };
   progressRows: number;
+  rewardTotals: {
+    activityPoints: number;
+    aiTokens: number;
+  };
 };
 
 type UserItem = {
@@ -70,6 +75,8 @@ type UserItem = {
   convertedAt?: string | null;
   progressCount: number;
   authMethod: 'PASSWORD' | 'GOOGLE' | 'HYBRID' | 'UNKNOWN';
+  activityPoints: number;
+  aiTokens: number;
 };
 
 type UsersResponse = {
@@ -90,6 +97,13 @@ type EditUserForm = {
   initialRole: 'USER' | 'ADMIN';
 };
 
+type GrantTokensForm = {
+  id: string;
+  email: string;
+  tokens: number;
+  reason: string;
+};
+
 export default function UsersPage() {
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
@@ -98,6 +112,7 @@ export default function UsersPage() {
   const [authMethodFilter, setAuthMethodFilter] = useState('');
   const [convertedOnly, setConvertedOnly] = useState(false);
   const [editForm, setEditForm] = useState<EditUserForm | null>(null);
+  const [grantForm, setGrantForm] = useState<GrantTokensForm | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [pendingReset, setPendingReset] = useState<string | null>(null);
   const pageSize = 20;
@@ -188,6 +203,21 @@ export default function UsersPage() {
     onSuccess: refreshUsers,
   });
 
+  const grantTokensMutation = useMutation({
+    mutationFn: (payload: GrantTokensForm) =>
+      api(`/admin/users/${payload.id}/ai-tokens/grant`, {
+        method: 'POST',
+        body: JSON.stringify({
+          tokens: payload.tokens,
+          reason: payload.reason.trim() || undefined,
+        }),
+      }),
+    onSuccess: async () => {
+      setGrantForm(null);
+      await refreshUsers();
+    },
+  });
+
   if (summaryQuery.isLoading || usersQuery.isLoading) return <LoadingState />;
   if (summaryQuery.isError) return <ErrorState message={(summaryQuery.error as Error).message} />;
   if (usersQuery.isError) return <ErrorState message={(usersQuery.error as Error).message} />;
@@ -198,6 +228,9 @@ export default function UsersPage() {
   const nameValidationMessage = getNameValidationMessage(editForm);
   const passwordValidationMessage = getPasswordValidationMessage(editForm);
   const hasFormChanges = hasEditFormChanges(editForm);
+  const grantTokensValue = Number(grantForm?.tokens ?? 0);
+  const grantTokensInvalid =
+    !Number.isInteger(grantTokensValue) || grantTokensValue < 1 || grantTokensValue > 10000;
 
   return (
     <Stack spacing={2}>
@@ -206,6 +239,11 @@ export default function UsersPage() {
         <SummaryCard label="Converted" value={summaryQuery.data?.converted ?? 0} />
         <SummaryCard label="Google sign-ins" value={summaryQuery.data?.authMethods.google ?? 0} />
         <SummaryCard label="Progress rows" value={summaryQuery.data?.progressRows ?? 0} />
+        <SummaryCard
+          label="Activity points"
+          value={summaryQuery.data?.rewardTotals.activityPoints ?? 0}
+        />
+        <SummaryCard label="AI tokens" value={summaryQuery.data?.rewardTotals.aiTokens ?? 0} />
       </Stack>
 
       <Card>
@@ -289,6 +327,8 @@ export default function UsersPage() {
                   <TableCell>Status</TableCell>
                   <TableCell>Conversion</TableCell>
                   <TableCell>Progress</TableCell>
+                  <TableCell>Points</TableCell>
+                  <TableCell>AI tokens</TableCell>
                   <TableCell>Last login</TableCell>
                   <TableCell>Registered</TableCell>
                   <TableCell align="right">Actions</TableCell>
@@ -355,6 +395,16 @@ export default function UsersPage() {
                       </TableCell>
                       <TableCell>
                         <Typography variant="body2">{user.progressCount}</Typography>
+                      </TableCell>
+                      <TableCell>
+                        <Typography variant="body2">{user.activityPoints.toLocaleString()}</Typography>
+                      </TableCell>
+                      <TableCell>
+                        <Chip
+                          size="small"
+                          color={user.aiTokens > 0 ? 'primary' : 'default'}
+                          label={user.aiTokens.toLocaleString()}
+                        />
                       </TableCell>
                       <TableCell>
                         <Typography variant="body2" color="text.secondary">
@@ -427,6 +477,26 @@ export default function UsersPage() {
                               </IconButton>
                             </span>
                           </Tooltip>
+                          <Tooltip title="Grant AI tokens">
+                            <span>
+                              <IconButton
+                                size="small"
+                                color="primary"
+                                onClick={() => {
+                                  grantTokensMutation.reset();
+                                  setGrantForm({
+                                    id: user.id,
+                                    email: user.email,
+                                    tokens: 25,
+                                    reason: '',
+                                  });
+                                }}
+                                disabled={grantTokensMutation.isPending}
+                              >
+                                <AddCircleOutlineIcon fontSize="small" />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
                           <Tooltip title="Resend verification">
                             <span>
                               <IconButton
@@ -456,7 +526,7 @@ export default function UsersPage() {
                   ))
                 ) : (
                   <TableRow>
-                    <TableCell colSpan={9}>
+                    <TableCell colSpan={11}>
                       <Typography variant="body2" color="text.secondary" align="center" sx={{ py: 3 }}>
                         No users found for the current filters.
                       </Typography>
@@ -631,6 +701,83 @@ export default function UsersPage() {
             }
           >
             Save changes
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={!!grantForm}
+        onClose={() => {
+          grantTokensMutation.reset();
+          setGrantForm(null);
+        }}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle>Grant AI tokens</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            <TextField label="User" value={grantForm?.email ?? ''} disabled fullWidth />
+            <TextField
+              type="number"
+              label="Token amount"
+              value={grantForm?.tokens ?? 0}
+              onChange={(event) =>
+                setGrantForm((current) =>
+                  current
+                    ? {
+                        ...current,
+                        tokens: Number(event.target.value || 0),
+                      }
+                    : current,
+                )
+              }
+              inputProps={{ min: 1, max: 10000, step: 1 }}
+              error={grantTokensInvalid}
+              helperText={grantTokensInvalid ? 'Enter an integer between 1 and 10,000.' : ''}
+              fullWidth
+            />
+            <TextField
+              label="Reason (optional)"
+              value={grantForm?.reason ?? ''}
+              onChange={(event) =>
+                setGrantForm((current) =>
+                  current
+                    ? {
+                        ...current,
+                        reason: event.target.value,
+                      }
+                    : current,
+                )
+              }
+              fullWidth
+            />
+            {grantTokensMutation.isError ? (
+              <Typography variant="body2" color="error">
+                {(grantTokensMutation.error as Error).message}
+              </Typography>
+            ) : null}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => {
+              grantTokensMutation.reset();
+              setGrantForm(null);
+            }}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() => {
+              if (grantForm && !grantTokensInvalid) {
+                grantTokensMutation.mutate(grantForm);
+              }
+            }}
+            disabled={grantTokensMutation.isPending || !grantForm || grantTokensInvalid}
+          >
+            Grant tokens
           </Button>
         </DialogActions>
       </Dialog>

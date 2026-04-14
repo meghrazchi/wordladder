@@ -36,7 +36,9 @@ export function PageShell({ view, setView, loggedIn, onLogout, children }: Props
           py: 0,
           display: 'flex',
           flexDirection: { xs: 'column', md: 'row' },
+          alignItems: { xs: 'stretch', md: 'flex-start' },
           minHeight: 'calc(100vh - 64px)',
+          height: { xs: 'auto', md: 'calc(100vh - 64px)' },
           width: '100%',
         }}
       >
@@ -47,7 +49,7 @@ export function PageShell({ view, setView, loggedIn, onLogout, children }: Props
               display: { xs: 'none', md: 'block' },
               flexShrink: 0,
               height: '100%',
-              minHeight: 'calc(100vh - 64px)',
+              minHeight: '100%',
             }}
           >
             <Sidebar view={view} setView={setView} />

@@ -35,6 +35,17 @@ describe('VocabularyService', () => {
   const appConfig = {
     getStudyConfig: jest.fn(),
   };
+  const rewards = {
+    recordReviewActivity: jest.fn(),
+    getWalletByUserId: jest.fn().mockResolvedValue({
+      activityPoints: 0,
+      aiTokens: 0,
+      pointsToNextBonus: 100,
+      nextBonusAtPoints: 100,
+      pointsPerBonusCycle: 100,
+      bonusTokensPerCycle: 5,
+    }),
+  };
 
   let service: VocabularyService;
 
@@ -53,7 +64,7 @@ describe('VocabularyService', () => {
       featuredSetIds: [],
       featuredSets: [],
     });
-    service = new VocabularyService(prisma, appConfig as any);
+    service = new VocabularyService(prisma, appConfig as any, rewards as any);
   });
 
   afterEach(() => {
