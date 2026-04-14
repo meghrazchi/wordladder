@@ -44,11 +44,13 @@ export type StartConversationPayload = {
   scenario?: string
   lang?: string
   learningLang?: string
+  deckWords?: string[]
 }
 
 export type SendConversationMessagePayload = {
   userId: string
   message: string
+  deckWords?: string[]
 }
 
 export function listConversationSessions(userId: string, page = 1, limit = 20) {

@@ -38,6 +38,7 @@ export const fr = {
   conversationMessagePlaceholder: 'Tapez votre message...',
   conversationSend: 'Envoyer',
   conversationSending: 'Envoi...',
+  conversationThinking: 'L’IA réfléchit...',
   conversationLoading: 'Chargement de la conversation...',
   conversationTokens: 'Jetons IA',
   conversationTokenCostHint: 'Chaque réponse IA coûte 2 jetons',

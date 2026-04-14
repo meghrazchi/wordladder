@@ -38,6 +38,7 @@ export const de = {
   conversationMessagePlaceholder: 'Nachricht eingeben...',
   conversationSend: 'Senden',
   conversationSending: 'Wird gesendet...',
+  conversationThinking: 'KI denkt nach...',
   conversationLoading: 'Konversation wird geladen...',
   conversationTokens: 'KI-Token',
   conversationTokenCostHint: 'Jede KI-Antwort kostet 2 Token',

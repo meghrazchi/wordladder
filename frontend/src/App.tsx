@@ -1554,6 +1554,7 @@ function App() {
                   userId={userId!}
                   level={level}
                   learningLang={learningLang}
+                  deckWords={deck.map((card) => card.word)}
                   uiLang={language}
                   aiTokens={stats?.aiTokens}
                   onConversationUsed={() => {

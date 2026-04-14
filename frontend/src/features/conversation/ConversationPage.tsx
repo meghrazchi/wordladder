@@ -4,6 +4,7 @@ import {
   Card,
   CardContent,
   Chip,
+  CircularProgress,
   Divider,
   FormControl,
   InputLabel,
@@ -36,6 +37,7 @@ type Props = {
   userId: string
   level: CEFRLevel
   learningLang: string
+  deckWords?: string[]
   uiLang: string
   aiTokens?: number
   onConversationUsed?: () => void
@@ -46,6 +48,12 @@ type ScenarioOption = {
   value: 'daily' | 'travel' | 'work' | 'exam' | 'custom'
   labelKey: string
   prompt: string
+}
+
+type PendingUserMessage = {
+  id: string
+  sessionId: string
+  content: string
 }
 
 const scenarioOptions: ScenarioOption[] = [
@@ -76,10 +84,13 @@ const scenarioOptions: ScenarioOption[] = [
   },
 ]
 
+const MAX_DECK_WORDS_PER_REQUEST = 40
+
 export default function ConversationPage({
   userId,
   level,
   learningLang,
+  deckWords = [],
   uiLang,
   aiTokens,
   onConversationUsed,
@@ -90,6 +101,7 @@ export default function ConversationPage({
   const [customScenario, setCustomScenario] = useState('')
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null)
   const [messageInput, setMessageInput] = useState('')
+  const [pendingUserMessage, setPendingUserMessage] = useState<PendingUserMessage | null>(null)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
 
   const sessionsQuery = useQuery({
@@ -117,6 +129,7 @@ export default function ConversationPage({
         lang: uiLang,
         learningLang,
         scenario,
+        deckWords: normalizedDeckWords,
       }),
     onSuccess: async (result) => {
       setSelectedSessionId(result.session.id)
@@ -131,14 +144,43 @@ export default function ConversationPage({
       sendConversationMessage(payload.sessionId, {
         userId,
         message: payload.message,
+        deckWords: normalizedDeckWords,
       }),
-    onSuccess: async (_, variables) => {
-      setMessageInput('')
+    onSuccess: async (result, variables) => {
+      setPendingUserMessage(null)
+      queryClient.setQueryData(
+        ['conversation', 'session', variables.sessionId, userId],
+        (current: { session: typeof result.session; messages: ConversationMessage[] } | undefined) => {
+          if (!current) {
+            return {
+              session: result.session,
+              messages: result.messages,
+            }
+          }
+          const existingMessages = Array.isArray(current.messages) ? current.messages : []
+          const seenIds = new Set(existingMessages.map((message) => message.id))
+          const mergedMessages = [
+            ...existingMessages,
+            ...result.messages.filter((message) => !seenIds.has(message.id)),
+          ]
+          return {
+            ...current,
+            session: result.session,
+            messages: mergedMessages,
+          }
+        },
+      )
       await queryClient.invalidateQueries({
         queryKey: ['conversation', 'session', variables.sessionId, userId],
       })
       await queryClient.invalidateQueries({ queryKey: ['conversation', 'sessions', userId] })
       onConversationUsed?.()
+    },
+    onError: (_error, variables) => {
+      if (selectedSessionId === variables.sessionId) {
+        setMessageInput(variables.message)
+      }
+      setPendingUserMessage(null)
     },
   })
 
@@ -161,12 +203,48 @@ export default function ConversationPage({
     return preset.prompt
   }, [customScenario, selectedScenario])
 
+  const normalizedDeckWords = useMemo(() => {
+    if (!Array.isArray(deckWords) || deckWords.length === 0) return [] as string[]
+
+    const seen = new Set<string>()
+    const cleaned: string[] = []
+    for (const value of deckWords) {
+      const word = value?.trim()
+      if (!word) continue
+      if (word.length > 80) continue
+      const key = word.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      cleaned.push(word)
+      if (cleaned.length >= MAX_DECK_WORDS_PER_REQUEST) break
+    }
+    return cleaned
+  }, [deckWords])
+
   const isSessionClosed = sessionQuery.data?.session.status === 'CLOSED'
   const messages = sessionQuery.data?.messages ?? []
+  const pendingForSelectedSession =
+    pendingUserMessage && selectedSessionId === pendingUserMessage.sessionId
+      ? pendingUserMessage
+      : null
+  const displayMessages = useMemo(() => {
+    if (!pendingForSelectedSession) return messages
+    return [
+      ...messages,
+      {
+        id: pendingForSelectedSession.id,
+        role: 'USER',
+        content: pendingForSelectedSession.content,
+        tokenCost: 0,
+        createdAt: new Date().toISOString(),
+      } satisfies ConversationMessage,
+    ]
+  }, [messages, pendingForSelectedSession])
+  const waitingForAssistant = sendMutation.isPending && Boolean(pendingForSelectedSession)
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages.length])
+  }, [displayMessages.length, waitingForAssistant])
 
   const canStart =
     !startMutation.isPending &&
@@ -177,6 +255,23 @@ export default function ConversationPage({
     Boolean(selectedSessionId) &&
     !isSessionClosed &&
     messageInput.trim().length > 0
+
+  const handleSendMessage = () => {
+    if (!selectedSessionId || !canSend) return
+    const outgoingMessage = messageInput.trim()
+    if (!outgoingMessage) return
+
+    setMessageInput('')
+    setPendingUserMessage({
+      id: `pending-${Date.now()}`,
+      sessionId: selectedSessionId,
+      content: outgoingMessage,
+    })
+    sendMutation.mutate({
+      sessionId: selectedSessionId,
+      message: outgoingMessage,
+    })
+  }
 
   return (
     <Stack spacing={2}>
@@ -338,8 +433,8 @@ export default function ConversationPage({
                   <Typography variant="body2" color="text.secondary">
                     {tt('conversationLoading')}
                   </Typography>
-                ) : messages.length ? (
-                  messages.map((message: ConversationMessage) => {
+                ) : displayMessages.length ? (
+                  displayMessages.map((message: ConversationMessage) => {
                     const isAssistant = message.role === 'ASSISTANT'
                     return (
                       <Box
@@ -369,6 +464,30 @@ export default function ConversationPage({
                     {tt('conversationNoMessages')}
                   </Typography>
                 )}
+                {waitingForAssistant ? (
+                  <Box
+                    sx={{
+                      alignSelf: 'flex-start',
+                      maxWidth: '82%',
+                      px: 1.5,
+                      py: 1,
+                      borderRadius: 2,
+                      bgcolor: 'rgba(17,197,198,0.12)',
+                      border: '1px solid',
+                      borderColor: 'secondary.main',
+                    }}
+                  >
+                    <Typography variant="caption" color="text.secondary">
+                      AI
+                    </Typography>
+                    <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5 }}>
+                      <CircularProgress size={14} thickness={6} />
+                      <Typography variant="body2" color="text.secondary">
+                        {tt('conversationThinking')}
+                      </Typography>
+                    </Stack>
+                  </Box>
+                ) : null}
                 <div ref={messagesEndRef} />
               </Box>
 
@@ -383,10 +502,7 @@ export default function ConversationPage({
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && !event.shiftKey && canSend) {
                       event.preventDefault()
-                      sendMutation.mutate({
-                        sessionId: selectedSessionId!,
-                        message: messageInput.trim(),
-                      })
+                      handleSendMessage()
                     }
                   }}
                 />
@@ -394,12 +510,7 @@ export default function ConversationPage({
                   variant="contained"
                   endIcon={<SendIcon />}
                   disabled={!canSend}
-                  onClick={() =>
-                    sendMutation.mutate({
-                      sessionId: selectedSessionId!,
-                      message: messageInput.trim(),
-                    })
-                  }
+                  onClick={handleSendMessage}
                 >
                   {sendMutation.isPending ? tt('conversationSending') : tt('conversationSend')}
                 </Button>

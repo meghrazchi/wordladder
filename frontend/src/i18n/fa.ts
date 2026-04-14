@@ -38,6 +38,7 @@ export const fa = {
   conversationMessagePlaceholder: 'پیام خود را بنویسید...',
   conversationSend: 'ارسال',
   conversationSending: 'در حال ارسال...',
+  conversationThinking: 'هوش مصنوعی در حال فکر کردن است...',
   conversationLoading: 'در حال بارگذاری مکالمه...',
   conversationTokens: 'توکن‌های هوش مصنوعی',
   conversationTokenCostHint: 'هر پاسخ هوش مصنوعی ۲ توکن هزینه دارد',

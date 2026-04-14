@@ -2,6 +2,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { AiConversationSessionStatus, CEFRLevel } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsEnum,
   IsInt,
   IsOptional,
@@ -64,6 +66,19 @@ export class StartConversationSessionDto {
   @MinLength(2)
   @MaxLength(10)
   learningLang?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Optional active deck words to guide the AI conversation',
+    maxItems: 40,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(40)
+  @IsString({ each: true })
+  @MinLength(1, { each: true })
+  @MaxLength(80, { each: true })
+  deckWords?: string[];
 }
 
 export class SendConversationMessageDto {
@@ -76,6 +91,19 @@ export class SendConversationMessageDto {
   @MinLength(1)
   @MaxLength(1000)
   message!: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Optional active deck words to guide the AI conversation',
+    maxItems: 40,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(40)
+  @IsString({ each: true })
+  @MinLength(1, { each: true })
+  @MaxLength(80, { each: true })
+  deckWords?: string[];
 }
 
 export class ConversationMessageDto {

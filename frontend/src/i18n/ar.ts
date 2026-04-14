@@ -38,6 +38,7 @@ export const ar = {
   conversationMessagePlaceholder: 'اكتب رسالتك...',
   conversationSend: 'إرسال',
   conversationSending: 'جارٍ الإرسال...',
+  conversationThinking: 'الذكاء الاصطناعي يفكر...',
   conversationLoading: 'جارٍ تحميل المحادثة...',
   conversationTokens: 'رموز الذكاء الاصطناعي',
   conversationTokenCostHint: 'كل رد من الذكاء الاصطناعي يكلف رمزين',

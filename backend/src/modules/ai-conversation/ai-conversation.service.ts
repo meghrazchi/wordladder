@@ -65,6 +65,7 @@ export class AiConversationService {
     const scenario = this.normalizeScenario(dto.scenario);
     const uiLanguageCode = this.normalizeLanguageCode(dto.lang, 'en');
     const learningLanguageCode = this.normalizeLanguageCode(dto.learningLang, 'de');
+    const deckWords = this.normalizeDeckWords(dto.deckWords);
 
     await this.assertEnoughTokens(userId, TOKENS_PER_AI_REPLY);
 
@@ -73,6 +74,7 @@ export class AiConversationService {
       level: dto.level,
       uiLanguageCode,
       learningLanguageCode,
+      deckWords,
       history: [],
       userInstruction:
         'Start the roleplay with a short greeting and one simple follow-up question.',
@@ -144,6 +146,7 @@ export class AiConversationService {
     }
 
     const userMessage = dto.message.trim();
+    const deckWords = this.normalizeDeckWords(dto.deckWords);
     if (!userMessage) {
       throw new BadRequestException('Message cannot be empty');
     }
@@ -172,6 +175,7 @@ export class AiConversationService {
       level: session.level,
       uiLanguageCode: session.uiLanguageCode,
       learningLanguageCode: session.learningLanguageCode,
+      deckWords,
       history,
       userInstruction: userMessage,
     });
@@ -318,11 +322,30 @@ export class AiConversationService {
     return code.slice(0, 10);
   }
 
+  private normalizeDeckWords(values?: string[]) {
+    if (!Array.isArray(values) || values.length === 0) return [] as string[];
+
+    const seen = new Set<string>();
+    const normalized: string[] = [];
+    for (const value of values) {
+      const word = value?.trim();
+      if (!word) continue;
+      if (word.length > 80) continue;
+      const key = word.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      normalized.push(word);
+      if (normalized.length >= 30) break;
+    }
+    return normalized;
+  }
+
   private async requestAssistantReply(input: {
     scenario: string;
     level: CEFRLevel;
     uiLanguageCode: string;
     learningLanguageCode: string;
+    deckWords: string[];
     history: ChatMessage[];
     userInstruction: string;
   }, options?: AssistantReplyOptions) {
@@ -343,6 +366,9 @@ export class AiConversationService {
     const systemPrompt = [
       `You are a language conversation coach for ${input.learningLanguageCode} learners at ${input.level} level.`,
       `Scenario: ${input.scenario}.`,
+      input.deckWords.length
+        ? `Use the learner's active deck vocabulary naturally when relevant. Priority words: ${input.deckWords.join(', ')}.`
+        : '',
       `Respond mainly in ${input.learningLanguageCode}. Keep responses short (2-4 sentences).`,
       `After your response, add one short feedback line in ${input.uiLanguageCode} that starts exactly with "Feedback:" and corrects the learner's last message if needed.`,
       'Always ask exactly one follow-up question to continue the conversation.',

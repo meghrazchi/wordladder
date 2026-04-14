@@ -38,6 +38,7 @@ export const en = {
   conversationMessagePlaceholder: 'Type your message...',
   conversationSend: 'Send',
   conversationSending: 'Sending...',
+  conversationThinking: 'AI is thinking...',
   conversationLoading: 'Loading conversation...',
   conversationTokens: 'AI tokens',
   conversationTokenCostHint: 'Each AI reply costs 2 tokens',

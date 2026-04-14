@@ -38,6 +38,7 @@ export const es = {
   conversationMessagePlaceholder: 'Escribe tu mensaje...',
   conversationSend: 'Enviar',
   conversationSending: 'Enviando...',
+  conversationThinking: 'La IA está pensando...',
   conversationLoading: 'Cargando conversación...',
   conversationTokens: 'Tokens de IA',
   conversationTokenCostHint: 'Cada respuesta de IA cuesta 2 tokens',
