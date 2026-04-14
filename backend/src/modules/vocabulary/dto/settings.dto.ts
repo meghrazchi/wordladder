@@ -19,6 +19,12 @@ export class StudySettingsDto {
   @Max(200)
   dailyReviewLimit!: number;
 
+  @ApiProperty({ minimum: 1, maximum: 1400 })
+  @IsInt()
+  @Min(1)
+  @Max(1400)
+  weeklyReviewGoal!: number;
+
   @ApiProperty()
   @IsBoolean()
   notificationsEnabled!: boolean;

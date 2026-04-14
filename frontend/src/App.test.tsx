@@ -17,8 +17,7 @@ describe('App', () => {
       </QueryClientProvider>,
     )
 
-    expect(screen.getByText(/Study settings/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/Display name/i)).toBeInTheDocument()
+    expect(screen.getByText(/Wort Ladder|Word Ladder/i)).toBeInTheDocument()
     expect(screen.getByText(/Review queue/i)).toBeInTheDocument()
   })
 })

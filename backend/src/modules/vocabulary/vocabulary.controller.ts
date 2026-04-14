@@ -54,7 +54,10 @@ export class VocabularyController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Get simple study statistics for a user' })
   @ApiOkResponse({ type: UserStatsDto })
-  getStats(@Query('userId') userId: string): Promise<UserStatsDto> {
-    return this.vocabularyService.getUserStats(userId);
+  getStats(
+    @Query('userId') userId: string,
+    @Query('timezone') timezone?: string,
+  ): Promise<UserStatsDto> {
+    return this.vocabularyService.getUserStats(userId, timezone);
   }
 }

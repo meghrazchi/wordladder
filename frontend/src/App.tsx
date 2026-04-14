@@ -1,10 +1,16 @@
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
+import AccountCircleIcon from '@mui/icons-material/AccountCircle'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import CloudOutlinedIcon from '@mui/icons-material/CloudOutlined'
 import HistoryEduIcon from '@mui/icons-material/HistoryEdu'
+import LoginIcon from '@mui/icons-material/Login'
 import MenuIcon from '@mui/icons-material/Menu'
+import LogoutIcon from '@mui/icons-material/Logout'
+import PersonIcon from '@mui/icons-material/Person'
 import ReplayIcon from '@mui/icons-material/Replay'
 import ScheduleIcon from '@mui/icons-material/Schedule'
+import SchoolIcon from '@mui/icons-material/School'
+import SettingsIcon from '@mui/icons-material/Settings'
 import SwipeLeftIcon from '@mui/icons-material/SwipeLeft'
 import SwipeRightIcon from '@mui/icons-material/SwipeRight'
 import VerifiedIcon from '@mui/icons-material/Verified'
@@ -30,7 +36,10 @@ import {
   FormControl,
   FormHelperText,
   InputLabel,
+  Menu,
   MenuItem,
+  ListItemIcon,
+  ListItemText,
   Select,
   Stack,
   Tab,
@@ -46,7 +55,7 @@ import Tabs from '@mui/material/Tabs'
 import Grid from '@mui/material/GridLegacy'
 import { useTheme } from '@mui/material/styles'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getHealth } from './api/health'
 import {
   CEFR_LEVELS,
@@ -56,7 +65,7 @@ import {
   saveSettings,
 } from './api/vocabulary'
 import { getLanguages, getStudyConfig, type FeaturedSet, type StudyConfig } from './api/config'
-import { getStats } from './api/stats'
+import { getStats, type UserStats } from './api/stats'
 import {
   forgotPassword,
   login,
@@ -134,7 +143,9 @@ function App() {
   } = useAppStore()
   const [deck, setDeck] = useState<VocabularyCard[]>([])
   const [swipe, setSwipe] = useState<'left' | 'right' | null>(null)
-  const [stats, setStats] = useState<{ passed: number; retried: number; totalSeen: number }>()
+  const [stats, setStats] = useState<UserStats>()
+  const [activePage, setActivePage] = useState<'study' | 'settings' | 'profile'>('study')
+  const [accountMenuAnchorEl, setAccountMenuAnchorEl] = useState<null | HTMLElement>(null)
   const [showRegistrationPrompt, setShowRegistrationPrompt] = useState(false)
   const [showAuthModal, setShowAuthModal] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -149,6 +160,7 @@ function App() {
   const [authError, setAuthError] = useState<string | null>(null)
   const [authLoading, setAuthLoading] = useState(false)
   const [notificationsEnabled, setNotificationsEnabled] = useState(true)
+  const [weeklyReviewGoal, setWeeklyReviewGoal] = useState(70)
   const [forgotOpen, setForgotOpen] = useState(false)
   const [forgotEmail, setForgotEmail] = useState('')
   const [forgotMessage, setForgotMessage] = useState<string | null>(null)
@@ -178,6 +190,13 @@ function App() {
   const tt = useCallback((key: Parameters<typeof t>[1]) => t(language as any, key), [language])
   const theme = useTheme()
   const isSmallScreen = useMediaQuery(theme.breakpoints.down('sm'))
+  const userTimezone = useMemo(() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+    } catch {
+      return 'UTC'
+    }
+  }, [])
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window
   const [speechVoices, setSpeechVoices] = useState<SpeechSynthesisVoice[]>([])
   const speak = useCallback(
@@ -671,6 +690,7 @@ function App() {
     if (!settingsData) return
     setLevel(settingsData.preferredLevel)
     setDailyWords(settingsData.dailyNewWords)
+    setWeeklyReviewGoal(settingsData.weeklyReviewGoal || 70)
     setNotificationsEnabled(settingsData.notificationsEnabled)
   }, [settingsData, setDailyWords, setLevel, setNotificationsEnabled])
 
@@ -681,6 +701,7 @@ function App() {
         preferredLevel: level,
         dailyNewWords: dailyWords,
         dailyReviewLimit: Math.max(dailyWords, 20),
+        weeklyReviewGoal: Math.min(1400, Math.max(1, weeklyReviewGoal)),
         notificationsEnabled,
       }),
     onSuccess: () => {
@@ -714,10 +735,10 @@ function App() {
       setStats(undefined)
       return
     }
-    void getStats(userId)
+    void getStats(userId, userTimezone)
       .then(setStats)
       .catch(() => setStats(undefined))
-  }, [userId])
+  }, [userId, userTimezone])
 
   useEffect(() => {
     if (!studyData) return
@@ -748,6 +769,12 @@ function App() {
   const reviewMutation = useMutation({
     mutationFn: (payload: { vocabularyId: string; outcome: ReviewOutcome }) =>
       recordReview({ ...payload, userId, lang: language, learningLang }),
+    onSuccess: () => {
+      if (!userId || userId.startsWith('g-')) return
+      void getStats(userId, userTimezone)
+        .then(setStats)
+        .catch(() => undefined)
+    },
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ['daily', level, userId, language, learningLang] }),
     onError: (error: unknown) => {
@@ -789,8 +816,19 @@ function App() {
   }
 
   const currentCard = deck[0]
+  const accountMenuOpen = Boolean(accountMenuAnchorEl)
+  const closeAccountMenu = () => setAccountMenuAnchorEl(null)
+  const openAccountMenu = (event: MouseEvent<HTMLElement>) =>
+    setAccountMenuAnchorEl(event.currentTarget)
+  const navigatePage = (page: 'study' | 'settings' | 'profile') => {
+    setActivePage(page)
+    closeAccountMenu()
+    setMobileMenuOpen(false)
+  }
+
   const handleLogout = () => {
     clearUser()
+    setActivePage('study')
     setStats(undefined)
     setDeck([])
     queryClient.removeQueries({ queryKey: ['settings'] })
@@ -863,6 +901,8 @@ function App() {
     { label: tt('levelLabel'), value: level },
     ...(stats
       ? [
+          { label: 'Streak', value: `${stats.currentStreak}d` },
+          { label: 'Weekly Goal', value: `${stats.weeklyCompleted}/${stats.weeklyTarget}` },
           { label: tt('passed'), value: stats.passed },
           { label: tt('retried'), value: stats.retried },
         ]
@@ -1140,6 +1180,32 @@ function App() {
                     </Typography>
                   </Stack>
                   <Divider light />
+                  <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                    <Button
+                      size="small"
+                      variant={activePage === 'study' ? 'contained' : 'outlined'}
+                      onClick={() => navigatePage('study')}
+                      startIcon={<SchoolIcon fontSize="small" />}
+                    >
+                      Study
+                    </Button>
+                    <Button
+                      size="small"
+                      variant={activePage === 'profile' ? 'contained' : 'outlined'}
+                      onClick={() => navigatePage('profile')}
+                      startIcon={<PersonIcon fontSize="small" />}
+                    >
+                      Profile
+                    </Button>
+                    <Button
+                      size="small"
+                      variant={activePage === 'settings' ? 'contained' : 'outlined'}
+                      onClick={() => navigatePage('settings')}
+                      startIcon={<SettingsIcon fontSize="small" />}
+                    >
+                      Settings
+                    </Button>
+                  </Stack>
                   {studyData?.isGuest ? (
                     <Stack spacing={1.25}>
                       <Chip size="small" label={guestChipLabel} sx={headerChipSx} />
@@ -1150,6 +1216,7 @@ function App() {
                           setMobileMenuOpen(false)
                           openLoginModal()
                         }}
+                        startIcon={<LoginIcon fontSize="small" />}
                       >
                         {tt('loginRegister')}
                       </Button>
@@ -1164,6 +1231,7 @@ function App() {
                           setMobileMenuOpen(false)
                           handleLogout()
                         }}
+                        startIcon={<LogoutIcon fontSize="small" />}
                       >
                         {tt('logout')}
                       </Button>
@@ -1231,35 +1299,15 @@ function App() {
               <Typography
                 variant="h6"
                 className="font-bold tracking-tight"
-                sx={{ flexGrow: 1, minWidth: 0 }}
+                sx={{ flexGrow: 1, minWidth: 0, cursor: 'pointer' }}
+                onClick={() => navigatePage('study')}
               >
                 {tt('appTitle')}
               </Typography>
             </Stack>
 
-            <Stack
-              direction={{ sm: 'column', lg: 'row' }}
-              spacing={1}
-              alignItems={{ sm: 'stretch', lg: 'center' }}
-              sx={{ flex: '1 1 auto' }}
-            >
-              {studyData?.isGuest ? (
-                <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
-                  <Chip size="small" label={guestChipLabel} sx={headerChipSx} />
-                  <Button color="inherit" onClick={openLoginModal}>
-                    {tt('loginRegister')}
-                  </Button>
-                </Stack>
-              ) : (
-                <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
-                  <Chip size="small" label={displayName} sx={headerChipSx} />
-                  <Button color="inherit" onClick={handleLogout}>
-                    {tt('logout')}
-                  </Button>
-                </Stack>
-              )}
-
-              <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} alignItems="center" sx={{ flex: '1 1 auto' }}>
+              <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
                 <FormControl size="small" sx={{ minWidth: 130 }}>
                   <InputLabel id="lang-select-label">{tt('language')}</InputLabel>
                   <Select
@@ -1293,10 +1341,87 @@ function App() {
               </Stack>
 
               <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>{statusChip}</Box>
+              <Stack
+                direction="row"
+                spacing={1}
+                alignItems="center"
+                sx={{ minWidth: 0, marginLeft: 'auto' }}
+              >
+                {studyData?.isGuest ? (
+                  <Button color="inherit" variant="outlined" startIcon={<LoginIcon />} onClick={openLoginModal}>
+                    {tt('loginRegister')}
+                  </Button>
+                ) : (
+                  <IconButton color="inherit" onClick={openAccountMenu} aria-label="Open account menu">
+                    <AccountCircleIcon />
+                  </IconButton>
+                )}
+              </Stack>
             </Stack>
           </Toolbar>
         )}
       </AppBar>
+      <Menu
+        anchorEl={accountMenuAnchorEl}
+        open={accountMenuOpen}
+        onClose={closeAccountMenu}
+        transformOrigin={{ horizontal: 'right', vertical: 'top' }}
+        anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
+      >
+        <MenuItem disabled>
+          <ListItemIcon>
+            <AccountCircleIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText
+            primary={studyData?.isGuest ? tt('guestChip') : displayName}
+            secondary={studyData?.isGuest ? 'Login as guest' : 'Login as'}
+          />
+        </MenuItem>
+        <Divider />
+        <MenuItem onClick={() => navigatePage('study')}>
+          <ListItemIcon>
+            <SchoolIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Study</ListItemText>
+        </MenuItem>
+        <MenuItem onClick={() => navigatePage('profile')}>
+          <ListItemIcon>
+            <PersonIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Profile</ListItemText>
+        </MenuItem>
+        <MenuItem onClick={() => navigatePage('settings')}>
+          <ListItemIcon>
+            <SettingsIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Settings</ListItemText>
+        </MenuItem>
+        {studyData?.isGuest ? (
+          <MenuItem
+            onClick={() => {
+              closeAccountMenu()
+              openLoginModal()
+            }}
+          >
+            <ListItemIcon>
+              <LoginIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>{tt('loginRegister')}</ListItemText>
+          </MenuItem>
+        ) : (
+          <MenuItem
+            onClick={() => {
+              closeAccountMenu()
+              handleLogout()
+            }}
+          >
+            <ListItemIcon>
+              <LogoutIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>{tt('logout')}</ListItemText>
+          </MenuItem>
+        )}
+      </Menu>
 
       <Container maxWidth="lg" className="py-10">
         {(verifyMessage || verifyError) && (
@@ -1314,7 +1439,8 @@ function App() {
           </Box>
         )}
         <Grid container spacing={3} alignItems="stretch">
-          <Grid item xs={12} md={7}>
+          {activePage === 'study' && (
+            <Grid item xs={12} md={7}>
             <Card
               sx={{
                 transform:
@@ -1388,165 +1514,232 @@ function App() {
                 </Card>
               ))}
             </Box>
-          </Grid>
+            </Grid>
+          )}
 
-          <Grid item xs={12} md={5}>
+          <Grid item xs={12} md={activePage === 'study' ? 5 : 8}>
             <Stack gap={2}>
-              {studyData?.isGuest ? (
-                <>
-                  <Card>
-                    <CardContent className="space-y-3">
-                      <Stack direction="row" spacing={1} alignItems="center">
-                        <ScheduleIcon color="secondary" />
-                        <Typography variant="h6">{tt('studySettings')}</Typography>
-                      </Stack>
-                      <Typography variant="body2" color="text.secondary">
-                        {tt('signInToPersonalize')}
-                      </Typography>
-                      <Button variant="contained" color="primary" onClick={openLoginModal}>
-                        {tt('registerLogin')}
-                      </Button>
-                      {featuredSets.length > 0 && (
-                        <Stack spacing={1}>
-                          <Typography variant="subtitle2">Featured decks</Typography>
-                          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-                            <Chip
-                              label="All cards"
-                              color={selectedSetId ? 'default' : 'primary'}
-                              variant={selectedSetId ? 'outlined' : 'filled'}
-                              onClick={() => applyFeaturedSet(undefined)}
-                            />
-                            {featuredSets.map((set) => (
-                              <Chip
-                                key={set.id}
-                                label={`${set.name} (${set.itemCount})`}
-                                color={selectedSetId === set.id ? 'primary' : 'default'}
-                                variant={selectedSetId === set.id ? 'filled' : 'outlined'}
-                                onClick={() => applyFeaturedSet(set)}
-                              />
-                            ))}
-                          </Stack>
-                        </Stack>
-                      )}
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="space-y-2">
-                      <Typography variant="h6">{tt('quickAccess')}</Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        {tt('quickAccessBody')}
-                      </Typography>
-                      <Button size="small" onClick={openLoginModal}>
-                        {tt('createAccount')}
-                      </Button>
-                    </CardContent>
-                  </Card>
-                </>
-              ) : (
-                <Card>
-                  <CardContent className="space-y-3">
-                    <Stack direction="row" spacing={1} alignItems="center">
-                      <ScheduleIcon color="secondary" />
-                      <Typography variant="h6">{tt('studySettings')}</Typography>
-                    </Stack>
-                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                      <FormControl fullWidth>
-                        <InputLabel id="level-select-label">{tt('level')}</InputLabel>
-                        <Select
-                          labelId="level-select-label"
-                          value={level}
-                          label={tt('level')}
-                          onChange={(event) => setLevel(event.target.value as typeof level)}
-                        >
-                          {availableLevels.map((lvl) => (
-                            <MenuItem key={lvl} value={lvl}>
-                              {lvl}
-                            </MenuItem>
-                          ))}
-                        </Select>
-                      </FormControl>
-                      <TextField
-                        fullWidth
-                        type="number"
-                        label={tt('wordsPerDay')}
-                        value={dailyWords}
-                        onChange={(event) => {
-                          const next = Number(event.target.value || dailyWords)
-                          setDailyWords(Math.min(maxDailyWordsAllowed, Math.max(1, next)))
-                        }}
-                        inputProps={{ min: 1, max: maxDailyWordsAllowed }}
-                      />
-                    </Stack>
-                    {featuredSets.length > 0 && (
-                      <Stack spacing={1}>
-                        <Typography variant="subtitle2">Featured decks</Typography>
-                        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-                          <Chip
-                            label="All cards"
-                            color={selectedSetId ? 'default' : 'primary'}
-                            variant={selectedSetId ? 'outlined' : 'filled'}
-                            onClick={() => applyFeaturedSet(undefined)}
-                          />
-                          {featuredSets.map((set) => (
-                            <Chip
-                              key={set.id}
-                              label={`${set.name} (${set.itemCount})`}
-                              color={selectedSetId === set.id ? 'primary' : 'default'}
-                              variant={selectedSetId === set.id ? 'filled' : 'outlined'}
-                              onClick={() => applyFeaturedSet(set)}
-                            />
-                          ))}
-                        </Stack>
-                        {selectedFeaturedSet && (
-                          <Typography variant="caption" color="text.secondary">
-                            {selectedFeaturedSet.description?.trim() ||
-                              `${selectedFeaturedSet.languageCode.toUpperCase()}${selectedFeaturedSet.levelHint ? ` • ${selectedFeaturedSet.levelHint}` : ''}`}
-                          </Typography>
-                        )}
-                      </Stack>
-                    )}
-                    <Stack direction="row" spacing={1} alignItems="center">
-                      <Button
-                        variant="contained"
-                        onClick={() => {
-                          if (dailyWords > maxDailyWordsAllowed) {
-                            setToast({
-                              open: true,
-                              message: tt('dailyWordsLimitError'),
-                              severity: 'warning',
-                            })
-                            return
-                          }
-                          saveSettingsMutation.mutate()
-                        }}
-                        disabled={saveSettingsMutation.isPending || settingsLoading}
-                      >
-                        {saveSettingsMutation.isPending ? tt('saving') : tt('saveSettings')}
-                      </Button>
-                      {(saveSettingsMutation.isSuccess || settingsLoading) && (
-                        <Typography variant="caption" color="text.secondary">
-                          {settingsLoading ? tt('loadingSettings') : tt('saved')}
+              {activePage === 'profile' &&
+                (studyData?.isGuest ? (
+                  <>
+                    <Typography variant="h5" className="font-bold tracking-tight">
+                      Profile
+                    </Typography>
+                    <Card>
+                      <CardContent className="space-y-3">
+                        <Typography variant="body2" color="text.secondary">
+                          Sign in to view and edit your profile.
                         </Typography>
-                      )}
-                    </Stack>
-                    <TextField
-                      fullWidth
-                      label={tt('displayName')}
-                      value={username}
-                      onChange={(event) => setUsername(event.target.value)}
-                      helperText={tt('displayNameHelper')}
-                    />
-                    <Divider light />
-                    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                      <Chip label={tt('featureSpaced')} variant="outlined" />
-                      <Chip label={tt('featureSwipe')} variant="outlined" />
-                      <Chip label={tt('featureSync')} color="secondary" variant="outlined" />
-                    </Stack>
-                  </CardContent>
-                </Card>
-              )}
+                        <Button variant="contained" color="primary" onClick={openLoginModal}>
+                          {tt('loginRegister')}
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  </>
+                ) : (
+                  <>
+                    <Typography variant="h5" className="font-bold tracking-tight">
+                      Profile
+                    </Typography>
+                    <Card>
+                      <CardContent className="space-y-3">
+                        <TextField
+                          fullWidth
+                          label={tt('displayName')}
+                          value={username}
+                          onChange={(event) => setUsername(event.target.value)}
+                          helperText={tt('displayNameHelper')}
+                        />
+                        <Stack spacing={0.5}>
+                          <Typography variant="caption" color="text.secondary">
+                            User ID
+                          </Typography>
+                          <Typography variant="body2" sx={wrappingTextSx}>
+                            {userId}
+                          </Typography>
+                        </Stack>
+                        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                          <Chip label={`Name: ${displayName}`} variant="outlined" />
+                          <Chip
+                            label={`Learning language: ${learningLang.toUpperCase()}`}
+                            variant="outlined"
+                          />
+                        </Stack>
+                      </CardContent>
+                    </Card>
+                  </>
+                ))}
 
-              <Card>
+              {activePage === 'settings' &&
+                (studyData?.isGuest ? (
+                  <>
+                    <Typography variant="h5" className="font-bold tracking-tight">
+                      Settings
+                    </Typography>
+                    <Card>
+                      <CardContent className="space-y-3">
+                        <Stack direction="row" spacing={1} alignItems="center">
+                          <ScheduleIcon color="secondary" />
+                          <Typography variant="h6">{tt('studySettings')}</Typography>
+                        </Stack>
+                        <Typography variant="body2" color="text.secondary">
+                          {tt('signInToPersonalize')}
+                        </Typography>
+                        <Button variant="contained" color="primary" onClick={openLoginModal}>
+                          {tt('registerLogin')}
+                        </Button>
+                        {featuredSets.length > 0 && (
+                          <Stack spacing={1}>
+                            <Typography variant="subtitle2">Featured decks</Typography>
+                            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                              <Chip
+                                label="All cards"
+                                color={selectedSetId ? 'default' : 'primary'}
+                                variant={selectedSetId ? 'outlined' : 'filled'}
+                                onClick={() => applyFeaturedSet(undefined)}
+                              />
+                              {featuredSets.map((set) => (
+                                <Chip
+                                  key={set.id}
+                                  label={`${set.name} (${set.itemCount})`}
+                                  color={selectedSetId === set.id ? 'primary' : 'default'}
+                                  variant={selectedSetId === set.id ? 'filled' : 'outlined'}
+                                  onClick={() => applyFeaturedSet(set)}
+                                />
+                              ))}
+                            </Stack>
+                          </Stack>
+                        )}
+                      </CardContent>
+                    </Card>
+                    <Card>
+                      <CardContent className="space-y-2">
+                        <Typography variant="h6">{tt('quickAccess')}</Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          {tt('quickAccessBody')}
+                        </Typography>
+                        <Button size="small" onClick={openLoginModal}>
+                          {tt('createAccount')}
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  </>
+                ) : (
+                  <>
+                    <Typography variant="h5" className="font-bold tracking-tight">
+                      Settings
+                    </Typography>
+                    <Card>
+                      <CardContent className="space-y-3">
+                        <Stack direction="row" spacing={1} alignItems="center">
+                          <ScheduleIcon color="secondary" />
+                          <Typography variant="h6">{tt('studySettings')}</Typography>
+                        </Stack>
+                        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                          <FormControl fullWidth>
+                            <InputLabel id="level-select-label">{tt('level')}</InputLabel>
+                            <Select
+                              labelId="level-select-label"
+                              value={level}
+                              label={tt('level')}
+                              onChange={(event) => setLevel(event.target.value as typeof level)}
+                            >
+                              {availableLevels.map((lvl) => (
+                                <MenuItem key={lvl} value={lvl}>
+                                  {lvl}
+                                </MenuItem>
+                              ))}
+                            </Select>
+                          </FormControl>
+                          <TextField
+                            fullWidth
+                            type="number"
+                            label={tt('wordsPerDay')}
+                            value={dailyWords}
+                            onChange={(event) => {
+                              const next = Number(event.target.value || dailyWords)
+                              setDailyWords(Math.min(maxDailyWordsAllowed, Math.max(1, next)))
+                            }}
+                            inputProps={{ min: 1, max: maxDailyWordsAllowed }}
+                          />
+                        </Stack>
+                        <TextField
+                          fullWidth
+                          type="number"
+                          label="Weekly review goal"
+                          value={weeklyReviewGoal}
+                          onChange={(event) => {
+                            const next = Number(event.target.value || weeklyReviewGoal)
+                            setWeeklyReviewGoal(Math.min(1400, Math.max(1, next)))
+                          }}
+                          inputProps={{ min: 1, max: 1400 }}
+                          helperText="Target number of review actions to complete each week."
+                        />
+                        {featuredSets.length > 0 && (
+                          <Stack spacing={1}>
+                            <Typography variant="subtitle2">Featured decks</Typography>
+                            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                              <Chip
+                                label="All cards"
+                                color={selectedSetId ? 'default' : 'primary'}
+                                variant={selectedSetId ? 'outlined' : 'filled'}
+                                onClick={() => applyFeaturedSet(undefined)}
+                              />
+                              {featuredSets.map((set) => (
+                                <Chip
+                                  key={set.id}
+                                  label={`${set.name} (${set.itemCount})`}
+                                  color={selectedSetId === set.id ? 'primary' : 'default'}
+                                  variant={selectedSetId === set.id ? 'filled' : 'outlined'}
+                                  onClick={() => applyFeaturedSet(set)}
+                                />
+                              ))}
+                            </Stack>
+                            {selectedFeaturedSet && (
+                              <Typography variant="caption" color="text.secondary">
+                                {selectedFeaturedSet.description?.trim() ||
+                                  `${selectedFeaturedSet.languageCode.toUpperCase()}${selectedFeaturedSet.levelHint ? ` • ${selectedFeaturedSet.levelHint}` : ''}`}
+                              </Typography>
+                            )}
+                          </Stack>
+                        )}
+                        <Stack direction="row" spacing={1} alignItems="center">
+                          <Button
+                            variant="contained"
+                            onClick={() => {
+                              if (dailyWords > maxDailyWordsAllowed) {
+                                setToast({
+                                  open: true,
+                                  message: tt('dailyWordsLimitError'),
+                                  severity: 'warning',
+                                })
+                                return
+                              }
+                              saveSettingsMutation.mutate()
+                            }}
+                            disabled={saveSettingsMutation.isPending || settingsLoading}
+                          >
+                            {saveSettingsMutation.isPending ? tt('saving') : tt('saveSettings')}
+                          </Button>
+                          {(saveSettingsMutation.isSuccess || settingsLoading) && (
+                            <Typography variant="caption" color="text.secondary">
+                              {settingsLoading ? tt('loadingSettings') : tt('saved')}
+                            </Typography>
+                          )}
+                        </Stack>
+                        <Divider light />
+                        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                          <Chip label={tt('featureSpaced')} variant="outlined" />
+                          <Chip label={tt('featureSwipe')} variant="outlined" />
+                          <Chip label={tt('featureSync')} color="secondary" variant="outlined" />
+                        </Stack>
+                      </CardContent>
+                    </Card>
+                  </>
+                ))}
+
+              {activePage === 'study' && (
+                <Card>
                 <CardContent className="space-y-2">
                   <Stack
                     direction="row"
@@ -1590,9 +1783,37 @@ function App() {
                     </Typography>
                   )}
                 </CardContent>
-              </Card>
+                </Card>
+              )}
 
-              <Card>
+              {activePage === 'study' && stats && !studyData?.isGuest && (
+                <Card>
+                  <CardContent className="space-y-2">
+                    <Stack direction="row" spacing={1} alignItems="center">
+                      <VerifiedIcon color="success" />
+                      <Typography variant="h6">Milestones</Typography>
+                    </Stack>
+                    <Typography variant="body2" color="text.secondary">
+                      Longest streak: {stats.longestStreak} day
+                      {stats.longestStreak === 1 ? '' : 's'} • Active days this week:{' '}
+                      {stats.activeDaysThisWeek}
+                    </Typography>
+                    <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                      {stats.badges.map((badge) => (
+                        <Chip
+                          key={badge.key}
+                          color={badge.earned ? 'success' : 'default'}
+                          variant={badge.earned ? 'filled' : 'outlined'}
+                          label={`${badge.title} (${badge.progress}/${badge.target})`}
+                        />
+                      ))}
+                    </Stack>
+                  </CardContent>
+                </Card>
+              )}
+
+              {activePage === 'study' && (
+                <Card>
                 <CardContent className="space-y-2">
                   <Stack direction="row" spacing={1} alignItems="center">
                     <ReplayIcon color="info" />
@@ -1610,7 +1831,8 @@ function App() {
                     </Typography>
                   )}
                 </CardContent>
-              </Card>
+                </Card>
+              )}
             </Stack>
           </Grid>
         </Grid>

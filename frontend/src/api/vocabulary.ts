@@ -55,6 +55,7 @@ export type StudySettings = {
   preferredLevel: CEFRLevel
   dailyNewWords: number
   dailyReviewLimit: number
+  weeklyReviewGoal: number
   notificationsEnabled: boolean
   userId?: string
 }

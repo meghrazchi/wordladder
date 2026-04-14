@@ -229,6 +229,7 @@ model StudySetting {
   preferredLevel       CEFRLevel @default(A1)
   dailyNewWords        Int       @default(10)
   dailyReviewLimit     Int       @default(20)
+  weeklyReviewGoal     Int       @default(70)
   notificationsEnabled Boolean   @default(true)
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt

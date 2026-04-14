@@ -1,0 +1,2 @@
+ALTER TABLE "StudySetting"
+ADD COLUMN "weeklyReviewGoal" INTEGER NOT NULL DEFAULT 70;

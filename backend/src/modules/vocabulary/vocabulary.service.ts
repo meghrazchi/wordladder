@@ -19,11 +19,13 @@ import {
   VocabularyProgressDto,
 } from './dto/vocabulary-card.dto';
 import { GetSettingsQueryDto, StudySettingsDto, UpsertSettingsDto } from './dto/settings.dto';
-import { UserStatsDto } from './dto/stats.dto';
+import { StatsBadgeDto, UserStatsDto } from './dto/stats.dto';
 
 @Injectable()
 export class VocabularyService {
   private readonly demoEmail = 'demo@wort.app';
+  private readonly defaultWeeklyReviewGoal = 70;
+  private readonly maxWeeklyReviewGoal = 1400;
   private readonly allLevels: CEFRLevel[] = [
     CEFRLevel.A1,
     CEFRLevel.A2,
@@ -348,6 +350,11 @@ export class VocabularyService {
       preferredLevel: this.resolveAllowedLevel(settings.preferredLevel, enabledLevels, fallbackLevel),
       dailyNewWords: this.clamp(settings.dailyNewWords, 1, studyConfig.maxDailyNewWords),
       dailyReviewLimit: this.clamp(settings.dailyReviewLimit, 1, studyConfig.maxDailyReviewLimit),
+      weeklyReviewGoal: this.clamp(
+        settings.weeklyReviewGoal,
+        1,
+        this.maxWeeklyReviewGoal,
+      ),
       notificationsEnabled: settings.notificationsEnabled,
     };
   }
@@ -363,6 +370,11 @@ export class VocabularyService {
     const preferredLevel = this.resolveAllowedLevel(dto.preferredLevel, enabledLevels, fallbackLevel);
     const dailyNewWords = this.clamp(dto.dailyNewWords, 1, studyConfig.maxDailyNewWords);
     const dailyReviewLimit = this.clamp(dto.dailyReviewLimit, 1, studyConfig.maxDailyReviewLimit);
+    const weeklyReviewGoal = this.clamp(
+      dto.weeklyReviewGoal,
+      1,
+      this.maxWeeklyReviewGoal,
+    );
 
     const saved = await this.prisma.studySetting.upsert({
       where: { userId: resolvedUserId },
@@ -370,6 +382,7 @@ export class VocabularyService {
         preferredLevel,
         dailyNewWords,
         dailyReviewLimit,
+        weeklyReviewGoal,
         notificationsEnabled: dto.notificationsEnabled,
       },
       create: {
@@ -377,6 +390,7 @@ export class VocabularyService {
         preferredLevel,
         dailyNewWords,
         dailyReviewLimit,
+        weeklyReviewGoal,
         notificationsEnabled: dto.notificationsEnabled,
       },
     });
@@ -384,12 +398,14 @@ export class VocabularyService {
     return saved;
   }
 
-  async getUserStats(userId: string): Promise<UserStatsDto> {
+  async getUserStats(userId: string, timezone?: string): Promise<UserStatsDto> {
     const resolvedUserId = await this.resolveUserId(userId);
+    const resolvedTimezone = this.resolveTimezone(timezone);
+
     if (!resolvedUserId) {
-      return { userId: userId ?? 'guest', passed: 0, retried: 0, totalSeen: 0 };
+      return this.buildEmptyStats(userId ?? 'guest');
     }
-    const [passed, retried, total] = await Promise.all([
+    const [passed, retried, totalSeen, settings, dailyReviewRows] = await Promise.all([
       this.prisma.vocabularyProgress.count({
         where: { userId: resolvedUserId, reviewOutcome: ReviewOutcome.PASS },
       }),
@@ -399,13 +415,73 @@ export class VocabularyService {
       this.prisma.vocabularyProgress.count({
         where: { userId: resolvedUserId },
       }),
+      this.prisma.studySetting.findUnique({
+        where: { userId: resolvedUserId },
+        select: { weeklyReviewGoal: true },
+      }),
+      this.prisma.$queryRaw<{ day: string; reviews: bigint }[]>`
+        SELECT
+          to_char(("reviewedAt" AT TIME ZONE ${resolvedTimezone})::date, 'YYYY-MM-DD') AS day,
+          count(*)::bigint AS reviews
+        FROM "ReviewEvent"
+        WHERE "userId" = ${resolvedUserId}
+        GROUP BY 1
+        ORDER BY 1 ASC
+      `,
     ]);
+
+    const weeklyTarget = this.clamp(
+      settings?.weeklyReviewGoal ?? this.defaultWeeklyReviewGoal,
+      1,
+      this.maxWeeklyReviewGoal,
+    );
+    const days = dailyReviewRows.map((row) => row.day);
+    const totalReviews = dailyReviewRows.reduce(
+      (sum, row) => sum + Number(row.reviews || 0n),
+      0,
+    );
+    const currentStreak = this.computeCurrentStreak(days, resolvedTimezone);
+    const longestStreak = this.computeLongestStreak(days);
+    const { startEpochDay: weekStartEpochDay, endEpochDay: weekEndEpochDay } =
+      this.getCurrentWeekRange(resolvedTimezone);
+    let weeklyCompleted = 0;
+    let activeDaysThisWeek = 0;
+
+    for (const row of dailyReviewRows) {
+      const epochDay = this.dateKeyToEpochDay(row.day);
+      if (epochDay < weekStartEpochDay || epochDay > weekEndEpochDay) continue;
+      const dayCount = Number(row.reviews || 0n);
+      weeklyCompleted += dayCount;
+      if (dayCount > 0) activeDaysThisWeek += 1;
+    }
+
+    const weeklyRemaining = Math.max(0, weeklyTarget - weeklyCompleted);
+    const weeklyCompletionRate = weeklyTarget
+      ? Math.min(100, Math.round((weeklyCompleted / weeklyTarget) * 100))
+      : 0;
+    const lastActiveDate = days.length ? days[days.length - 1] : undefined;
+    const badges = this.buildBadges({
+      longestStreak,
+      totalReviews,
+      weeklyCompleted,
+      weeklyTarget,
+    });
 
     return {
       userId: resolvedUserId,
       passed,
       retried,
-      totalSeen: total,
+      totalSeen,
+      totalReviews,
+      currentStreak,
+      longestStreak,
+      activeDaysThisWeek,
+      weeklyTarget,
+      weeklyCompleted,
+      weeklyRemaining,
+      weeklyCompletionRate,
+      lastActiveDate,
+      badges,
     };
   }
 
@@ -457,6 +533,7 @@ export class VocabularyService {
       preferredLevel,
       dailyNewWords: studyConfig.defaultDailyNewWords,
       dailyReviewLimit: studyConfig.defaultDailyReviewLimit,
+      weeklyReviewGoal: this.defaultWeeklyReviewGoal,
       notificationsEnabled: true,
     };
   }
@@ -473,6 +550,167 @@ export class VocabularyService {
 
   private clamp(value: number, min: number, max: number) {
     return Math.max(min, Math.min(max, value));
+  }
+
+  private buildEmptyStats(userId: string): UserStatsDto {
+    const weeklyTarget = this.defaultWeeklyReviewGoal;
+    return {
+      userId,
+      passed: 0,
+      retried: 0,
+      totalSeen: 0,
+      totalReviews: 0,
+      currentStreak: 0,
+      longestStreak: 0,
+      activeDaysThisWeek: 0,
+      weeklyTarget,
+      weeklyCompleted: 0,
+      weeklyRemaining: weeklyTarget,
+      weeklyCompletionRate: 0,
+      badges: this.buildBadges({
+        longestStreak: 0,
+        totalReviews: 0,
+        weeklyCompleted: 0,
+        weeklyTarget,
+      }),
+    };
+  }
+
+  private resolveTimezone(timezone?: string): string {
+    if (!timezone) return 'UTC';
+    try {
+      Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(new Date());
+      return timezone;
+    } catch {
+      return 'UTC';
+    }
+  }
+
+  private getDateKeyForTimezone(date: Date, timezone: string): string {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const year = parts.find((part) => part.type === 'year')?.value ?? '1970';
+    const month = parts.find((part) => part.type === 'month')?.value ?? '01';
+    const day = parts.find((part) => part.type === 'day')?.value ?? '01';
+    return `${year}-${month}-${day}`;
+  }
+
+  private dateKeyToEpochDay(dateKey: string): number {
+    const [year, month, day] = dateKey.split('-').map((item) => Number(item));
+    return Math.floor(Date.UTC(year, month - 1, day) / 86_400_000);
+  }
+
+  private epochDayToDateKey(epochDay: number): string {
+    return new Date(epochDay * 86_400_000).toISOString().slice(0, 10);
+  }
+
+  private getCurrentWeekRange(timezone: string) {
+    const todayKey = this.getDateKeyForTimezone(new Date(), timezone);
+    const todayEpochDay = this.dateKeyToEpochDay(todayKey);
+    const dayOfWeek = new Date(`${todayKey}T00:00:00.000Z`).getUTCDay();
+    const offsetFromMonday = (dayOfWeek + 6) % 7;
+    const startEpochDay = todayEpochDay - offsetFromMonday;
+    const endEpochDay = startEpochDay + 6;
+    return { startEpochDay, endEpochDay };
+  }
+
+  private computeCurrentStreak(activityDays: string[], timezone: string): number {
+    if (!activityDays.length) return 0;
+
+    const daySet = new Set(activityDays);
+    const todayKey = this.getDateKeyForTimezone(new Date(), timezone);
+    let cursor = this.dateKeyToEpochDay(todayKey);
+    if (!daySet.has(todayKey)) {
+      cursor -= 1;
+    }
+
+    let streak = 0;
+    while (daySet.has(this.epochDayToDateKey(cursor))) {
+      streak += 1;
+      cursor -= 1;
+    }
+    return streak;
+  }
+
+  private computeLongestStreak(activityDays: string[]): number {
+    if (!activityDays.length) return 0;
+
+    const sorted = [...activityDays].sort();
+    let longest = 1;
+    let current = 1;
+
+    for (let index = 1; index < sorted.length; index += 1) {
+      const previous = this.dateKeyToEpochDay(sorted[index - 1]);
+      const next = this.dateKeyToEpochDay(sorted[index]);
+      if (next - previous === 1) {
+        current += 1;
+      } else {
+        current = 1;
+      }
+      if (current > longest) longest = current;
+    }
+
+    return longest;
+  }
+
+  private buildBadges(input: {
+    longestStreak: number;
+    totalReviews: number;
+    weeklyCompleted: number;
+    weeklyTarget: number;
+  }): StatsBadgeDto[] {
+    const milestones: Array<
+      Pick<StatsBadgeDto, 'key' | 'title' | 'description'> & {
+        target: number;
+        progress: number;
+      }
+    > = [
+      {
+        key: 'streak_3',
+        title: '3-Day Streak',
+        description: 'Study 3 days in a row',
+        target: 3,
+        progress: input.longestStreak,
+      },
+      {
+        key: 'streak_7',
+        title: '7-Day Streak',
+        description: 'Study 7 days in a row',
+        target: 7,
+        progress: input.longestStreak,
+      },
+      {
+        key: 'streak_30',
+        title: '30-Day Streak',
+        description: 'Study 30 days in a row',
+        target: 30,
+        progress: input.longestStreak,
+      },
+      {
+        key: 'reviews_100',
+        title: '100 Reviews',
+        description: 'Complete 100 total reviews',
+        target: 100,
+        progress: input.totalReviews,
+      },
+      {
+        key: 'weekly_goal',
+        title: 'Weekly Goal',
+        description: 'Hit your current weekly review goal',
+        target: input.weeklyTarget,
+        progress: input.weeklyCompleted,
+      },
+    ];
+
+    return milestones.map((badge) => ({
+      ...badge,
+      earned: badge.progress >= badge.target,
+      progress: Math.min(badge.progress, badge.target),
+    }));
   }
 
   private toCardDto(
