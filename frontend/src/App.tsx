@@ -58,6 +58,7 @@ import Grid from '@mui/material/GridLegacy'
 import { useTheme } from '@mui/material/styles'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { getHealth } from './api/health'
 import {
   CEFR_LEVELS,
@@ -124,8 +125,28 @@ type DecodedAccessToken = {
   name?: string | null
 }
 
+type AppPage = 'study' | 'quiz' | 'conversation' | 'settings' | 'profile'
+
+const APP_PAGE_TO_PATH: Record<AppPage, string> = {
+  study: '/study',
+  quiz: '/quiz',
+  conversation: '/conversation',
+  settings: '/settings',
+  profile: '/profile',
+}
+
+function getAppPageFromPath(pathname: string): AppPage {
+  if (pathname.startsWith('/quiz')) return 'quiz'
+  if (pathname.startsWith('/conversation')) return 'conversation'
+  if (pathname.startsWith('/settings')) return 'settings'
+  if (pathname.startsWith('/profile')) return 'profile'
+  return 'study'
+}
+
 function App() {
   const queryClient = useQueryClient()
+  const location = useLocation()
+  const navigate = useNavigate()
   const {
     username,
     setUsername,
@@ -148,9 +169,7 @@ function App() {
   const [deck, setDeck] = useState<VocabularyCard[]>([])
   const [swipe, setSwipe] = useState<'left' | 'right' | null>(null)
   const [stats, setStats] = useState<UserStats>()
-  const [activePage, setActivePage] = useState<
-    'study' | 'quiz' | 'conversation' | 'settings' | 'profile'
-  >('study')
+  const activePage = useMemo(() => getAppPageFromPath(location.pathname), [location.pathname])
   const [accountMenuAnchorEl, setAccountMenuAnchorEl] = useState<null | HTMLElement>(null)
   const [showRegistrationPrompt, setShowRegistrationPrompt] = useState(false)
   const [showAuthModal, setShowAuthModal] = useState(false)
@@ -829,15 +848,15 @@ function App() {
   const closeAccountMenu = () => setAccountMenuAnchorEl(null)
   const openAccountMenu = (event: MouseEvent<HTMLElement>) =>
     setAccountMenuAnchorEl(event.currentTarget)
-  const navigatePage = (page: 'study' | 'quiz' | 'conversation' | 'settings' | 'profile') => {
-    setActivePage(page)
+  const navigatePage = (page: AppPage) => {
+    navigate(APP_PAGE_TO_PATH[page])
     closeAccountMenu()
     setMobileMenuOpen(false)
   }
 
   const handleLogout = () => {
     clearUser()
-    setActivePage('study')
+    navigate(APP_PAGE_TO_PATH.study)
     setStats(undefined)
     setDeck([])
     queryClient.removeQueries({ queryKey: ['settings'] })

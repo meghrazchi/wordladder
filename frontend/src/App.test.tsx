@@ -1,6 +1,7 @@
 import { CssBaseline, ThemeProvider } from '@mui/material'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import App from './App'
 import { theme } from './theme'
 
@@ -12,7 +13,9 @@ describe('App', () => {
       <QueryClientProvider client={queryClient}>
         <ThemeProvider theme={theme}>
           <CssBaseline />
-          <App />
+          <MemoryRouter>
+            <App />
+          </MemoryRouter>
         </ThemeProvider>
       </QueryClientProvider>,
     )
