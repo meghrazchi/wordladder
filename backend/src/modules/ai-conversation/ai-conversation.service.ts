@@ -366,6 +366,10 @@ export class AiConversationService {
     const systemPrompt = [
       `You are a language conversation coach for ${input.learningLanguageCode} learners at ${input.level} level.`,
       `Scenario: ${input.scenario}.`,
+      'Topic lock is mandatory: only discuss the active scenario.',
+      'If the learner asks anything unrelated to the scenario, do not answer that request.',
+      'For off-topic requests, reply with a brief redirect back to the scenario and ask one scenario-related follow-up question.',
+      'Never provide unrelated facts, advice, coding help, or general Q&A outside the scenario.',
       input.deckWords.length
         ? `Use the learner's active deck vocabulary naturally when relevant. Priority words: ${input.deckWords.join(', ')}.`
         : '',
