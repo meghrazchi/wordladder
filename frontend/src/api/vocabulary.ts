@@ -72,6 +72,31 @@ export type DailyStudyResponse = {
   returnedCount?: number
 }
 
+export type SemanticVocabularyItem = {
+  id: string
+  rank: number
+  word: string
+  lemma: string
+  pos: PosTag
+  pronunciation?: string | null
+  grammar?: string | null
+  example?: string | null
+  translation?: string | null
+  level: CEFRLevel
+  notes?: string | null
+  languageCode: string
+  matchScore: number
+  matchSource: 'semantic' | 'keyword' | 'hybrid'
+}
+
+export type SemanticSearchResponse = {
+  query: string
+  learningLanguageCode: string
+  uiLanguageCode: string
+  usedSemantic: boolean
+  items: SemanticVocabularyItem[]
+}
+
 export const CEFR_LEVELS: CEFRLevel[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
 
 type DailyParams = Partial<{
@@ -114,4 +139,20 @@ export function fetchSettings(userId?: string, preferredLevel?: CEFRLevel) {
 
 export function saveSettings(settings: StudySettings) {
   return apiFetch<StudySettings>('/api/vocabulary/settings', { method: 'POST', body: settings })
+}
+
+export function semanticSearchVocabulary(params: {
+  q: string
+  learningLang?: string
+  lang?: string
+  level?: CEFRLevel
+  limit?: number
+}) {
+  const search = new URLSearchParams()
+  search.set('q', params.q)
+  if (params.learningLang) search.set('learningLang', params.learningLang)
+  if (params.lang) search.set('lang', params.lang)
+  if (params.level) search.set('level', params.level)
+  if (params.limit) search.set('limit', String(params.limit))
+  return apiFetch<SemanticSearchResponse>(`/api/vocabulary/semantic-search?${search.toString()}`)
 }

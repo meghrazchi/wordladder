@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/co
 import {
   CEFRLevel,
   Prisma,
+  PosTag,
   ReviewOutcome,
   StudyStatus,
   Vocabulary,
@@ -18,6 +19,7 @@ import {
 } from '../rewards/rewards.service';
 import { GetDailyQueryDto } from './dto/get-daily-query.dto';
 import { RecordReviewDto } from './dto/record-review.dto';
+import { SemanticSearchQueryDto } from './dto/semantic-search-query.dto';
 import {
   DailyStudyResponseDto,
   VocabularyCardDto,
@@ -25,6 +27,7 @@ import {
 } from './dto/vocabulary-card.dto';
 import { GetSettingsQueryDto, StudySettingsDto, UpsertSettingsDto } from './dto/settings.dto';
 import { StatsBadgeDto, UserStatsDto } from './dto/stats.dto';
+import { VocabularyEmbeddingService } from './vocabulary-embedding.service';
 
 @Injectable()
 export class VocabularyService {
@@ -44,6 +47,7 @@ export class VocabularyService {
     private readonly prisma: PrismaService,
     private readonly appConfig: AppConfigService,
     private readonly rewardsService: RewardsService,
+    private readonly vocabularyEmbeddingService: VocabularyEmbeddingService,
   ) {}
 
   async getDaily(query: GetDailyQueryDto): Promise<DailyStudyResponseDto> {
@@ -502,6 +506,177 @@ export class VocabularyService {
     };
   }
 
+  async semanticSearch(query: SemanticSearchQueryDto) {
+    const term = query.q.trim();
+    const learningLang = (query.learningLang ?? 'de').trim().toLowerCase().slice(0, 10);
+    const uiLang = (query.lang ?? 'en').trim().toLowerCase().slice(0, 10);
+    const limit = this.clamp(query.limit ?? 20, 1, 50);
+
+    const keywordCandidates = await this.prisma.vocabulary.findMany({
+      where: {
+        languageCode: learningLang,
+        moderationStatus: VocabularyModerationStatus.APPROVED,
+        ...(query.level ? { level: query.level } : {}),
+        OR: [
+          { word: { contains: term, mode: 'insensitive' } },
+          { lemma: { contains: term, mode: 'insensitive' } },
+          { example: { contains: term, mode: 'insensitive' } },
+          {
+            translations: {
+              some: {
+                languageCode: uiLang,
+                OR: [
+                  { definition: { contains: term, mode: 'insensitive' } },
+                  { example: { contains: term, mode: 'insensitive' } },
+                ],
+              },
+            },
+          },
+        ],
+      },
+      orderBy: [{ rank: 'asc' }],
+      take: limit * 3,
+      include: {
+        translations: {
+          where: { languageCode: uiLang },
+          orderBy: { updatedAt: 'desc' },
+          take: 1,
+        },
+      },
+    });
+
+    type SemanticRow = {
+      id: string;
+      rank: number;
+      word: string;
+      lemma: string;
+      pos: PosTag;
+      pronunciation: string | null;
+      grammar: string | null;
+      example: string | null;
+      level: CEFRLevel;
+      notes: string | null;
+      languageCode: string;
+      translation: string | null;
+      translationExample: string | null;
+      semanticScore: number;
+    };
+
+    let semanticRows: SemanticRow[] = [];
+    const queryEmbedding = await this.vocabularyEmbeddingService.embedText(term);
+    if (queryEmbedding?.length) {
+      const vectorLiteral = `[${queryEmbedding.map((value) => Number(value).toFixed(8)).join(',')}]`;
+      const levelFilter = query.level
+        ? Prisma.sql`AND v.level = ${query.level}::"CEFRLevel"`
+        : Prisma.empty;
+      try {
+        semanticRows = await this.prisma.$queryRaw<SemanticRow[]>(
+          Prisma.sql`
+            SELECT
+              v.id,
+              v.rank,
+              v.word,
+              v.lemma,
+              v.pos,
+              v.pronunciation,
+              v.grammar,
+              v.example,
+              v.level,
+              v.notes,
+              v."languageCode" as "languageCode",
+              vt.definition as translation,
+              vt.example as "translationExample",
+              (1 - (v."embedding" <=> ${vectorLiteral}::vector))::float8 as "semanticScore"
+            FROM "Vocabulary" v
+            LEFT JOIN "VocabularyTranslation" vt
+              ON vt."vocabularyId" = v.id
+             AND vt."languageCode" = ${uiLang}
+            WHERE v."languageCode" = ${learningLang}
+              AND v."moderationStatus" = ${VocabularyModerationStatus.APPROVED}::"VocabularyModerationStatus"
+              AND v."embedding" IS NOT NULL
+              ${levelFilter}
+            ORDER BY v."embedding" <=> ${vectorLiteral}::vector ASC
+            LIMIT ${limit * 4}
+          `,
+        );
+      } catch {
+        semanticRows = [];
+      }
+    }
+
+    const merged = new Map<
+      string,
+      {
+        item: VocabularyCardDto;
+        semanticScore: number;
+        keywordScore: number;
+      }
+    >();
+
+    for (const row of semanticRows) {
+      merged.set(row.id, {
+        item: {
+          id: row.id,
+          rank: row.rank,
+          word: row.word,
+          lemma: row.lemma,
+          pos: row.pos,
+          pronunciation: row.pronunciation,
+          grammar: row.grammar,
+          example: row.translationExample ?? row.example ?? undefined,
+          translation: row.translation ?? undefined,
+          level: row.level,
+          notes: row.notes,
+          languageCode: row.languageCode,
+        },
+        semanticScore: this.clamp(row.semanticScore ?? 0, 0, 1),
+        keywordScore: 0,
+      });
+    }
+
+    for (const candidate of keywordCandidates) {
+      const translation = candidate.translations?.[0];
+      const keywordScore = this.computeKeywordScore(term, candidate.word, candidate.lemma, translation?.definition);
+      const existing = merged.get(candidate.id);
+      if (existing) {
+        existing.keywordScore = Math.max(existing.keywordScore, keywordScore);
+        continue;
+      }
+
+      merged.set(candidate.id, {
+        item: this.toCardDto(candidate, undefined, translation),
+        semanticScore: 0,
+        keywordScore,
+      });
+    }
+
+    const ranked = [...merged.values()]
+      .map((entry) => {
+        const hybridScore = entry.semanticScore * 0.75 + entry.keywordScore * 0.25;
+        const source =
+          entry.semanticScore > 0 && entry.keywordScore > 0
+            ? 'hybrid'
+            : entry.semanticScore > 0
+              ? 'semantic'
+              : 'keyword';
+        return {
+          ...entry.item,
+          matchScore: Number(hybridScore.toFixed(4)),
+          matchSource: source,
+        };
+      })
+      .sort((left, right) => right.matchScore - left.matchScore || left.rank - right.rank)
+      .slice(0, limit);
+
+    return {
+      query: term,
+      learningLanguageCode: learningLang,
+      uiLanguageCode: uiLang,
+      usedSemantic: semanticRows.length > 0,
+      items: ranked,
+    };
+  }
+
   private computeNextReview(
     outcome: ReviewOutcome,
     now: Date,
@@ -756,6 +931,23 @@ export class VocabularyService {
       languageCode: vocabulary.languageCode,
       progress: progress ? this.toProgressDto(progress) : undefined,
     };
+  }
+
+  private computeKeywordScore(
+    term: string,
+    word: string,
+    lemma?: string | null,
+    translation?: string | null,
+  ) {
+    const q = term.toLowerCase();
+    const w = word.toLowerCase();
+    const l = (lemma ?? '').toLowerCase();
+    const t = (translation ?? '').toLowerCase();
+
+    if (w === q || l === q || t === q) return 1;
+    if (w.startsWith(q) || l.startsWith(q) || t.startsWith(q)) return 0.9;
+    if (w.includes(q) || l.includes(q) || t.includes(q)) return 0.75;
+    return 0.5;
   }
 
   private toProgressDto(progress: VocabularyProgress): VocabularyProgressDto {

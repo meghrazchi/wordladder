@@ -26,8 +26,10 @@ MAIL_FROM="Wort Ladder <no-reply@wort-ladder.meghrazchi.com>"
 APP_ORIGIN=http://localhost:5173
 OPENAI_API_KEY=...
 OPENAI_MODEL=gpt-5.2
+OPENAI_EMBEDDING_MODEL=text-embedding-3-small
 # Optional override:
 # OPENAI_API_URL=https://api.openai.com/v1/chat/completions
+# OPENAI_EMBEDDING_API_URL=https://api.openai.com/v1/embeddings
 ```
 In production, set these as protected GitLab variables:
 - Required: `VITE_API_URL` (e.g., https://api-word-ladder.meghrazchi.com), `APP_ORIGIN` (e.g., https://web-word-ladder.meghrazchi.com), `APP_BASE_URL` (public frontend URL for environment metadata), `DATABASE_URL`, `POSTGRES_*`, `API_KEY`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `OPENAI_API_KEY`, deploy SSH vars (`DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_KEY_BASE64`, `DEPLOY_PATH`, optional `DEPLOY_SSH_PORT`).
@@ -73,7 +75,7 @@ docker-compose up --build
 Services:
 - frontend (nginx) on `localhost:5173` (build arg `VITE_API_URL` defaults to `http://backend:4000`)
 - backend on `localhost:4000` (runs `prisma migrate deploy` at start)
-- db: Postgres 16 with volume `db-data`
+- db: Postgres 16 with `pgvector` (`pgvector/pgvector:pg16`) and volume `db-data`
 
 ## CI/CD (GitLab)
 - Stages: test → build → deploy
@@ -90,6 +92,7 @@ Hooks live in `frontend/.husky`; lint-staged runs on frontend/back end. If hooks
 - `POST /api/sessions` / `GET /api/sessions` — session module
 - `POST /api/auth/register`, `/login`, `/google`, `/verify`, `/forgot-password`, `/reset-password`, `/refresh`
 - `GET /api/vocabulary/daily`, `/stats`, `POST /api/vocabulary/review`
+- `GET /api/vocabulary/semantic-search`
 - `POST /api/ai-conversation/sessions/start`
 - `POST /api/ai-conversation/sessions/:sessionId/message`
 - `GET /api/ai-conversation/sessions`
@@ -114,6 +117,28 @@ Hooks live in `frontend/.husky`; lint-staged runs on frontend/back end. If hooks
 - Explanations are generated in the selected UI language (`lang` input).
 - Uses AI wallet tokens; each review costs 3 tokens and awards activity points.
 - Every review is logged in `AiWritingReview` for later history/audit.
+
+## Semantic Vocabulary Search
+- Uses PostgreSQL `pgvector` (`Vocabulary.embedding`).
+- Endpoint: `GET /api/vocabulary/semantic-search`.
+- Returns hybrid-ranked results (semantic vector similarity + keyword fallback).
+- Embeddings are synced on vocabulary create/update in admin API.
+- Admin backfill endpoint: `POST /api/admin/vocabulary/embeddings/backfill` with optional `{ "limit": 200 }`.
+
+### Migration recovery (`P3018`, vector extension not available)
+If you hit:
+`ERROR: extension "vector" is not available`
+
+1. Ensure DB runs with pgvector image (`pgvector/pgvector:pg16`).
+2. Mark failed migration as rolled back:
+```bash
+cd backend
+npx prisma migrate resolve --rolled-back 20260415112000_add_vocabulary_embeddings
+```
+3. Re-apply migrations:
+```bash
+npx prisma migrate deploy
+```
 
 ## Vocabulary import
 One-off: `docker compose run --rm -e DATABASE_URL=... backend sh -c "npm run db:import:vocab"` (uses `scripts/import-vocab-sql.ts`).

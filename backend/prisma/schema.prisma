@@ -217,6 +217,7 @@ model Vocabulary {
   example       String?
   level         CEFRLevel
   notes         String?                 @db.Text
+  embedding     Unsupported("vector(1536)")?
   moderationStatus VocabularyModerationStatus @default(APPROVED)
   moderationNotes  String?                 @db.Text
   moderatedAt      DateTime?

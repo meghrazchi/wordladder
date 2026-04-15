@@ -9,8 +9,16 @@ import {
   Divider,
   FormControlLabel,
   IconButton,
+  MenuItem,
+  Paper,
   Stack,
   Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
   TextField,
   Typography,
 } from '@mui/material';
@@ -75,11 +83,57 @@ type StudyForm = {
   featuredSetIds: string[];
 };
 
+type EmbeddingBackfillResponse = {
+  requested: number;
+  scanned: number;
+  updated: number;
+  skipped: number;
+  filters?: {
+    languageCode: string | null;
+    level: string | null;
+    setId: string | null;
+  };
+};
+
+type EmbeddingSummaryResponse = {
+  total: number;
+  embedded: number;
+  missing: number;
+  skipped: number;
+  filters: {
+    languageCode: string | null;
+    level: string | null;
+    setId: string | null;
+  };
+};
+
+type EmbeddingSummaryByLanguageLevelResponse = {
+  rows: Array<{
+    languageCode: string;
+    level: string;
+    total: number;
+    embedded: number;
+    missing: number;
+    skipped: number;
+  }>;
+  filters: {
+    languageCode: string | null;
+    level: string | null;
+    setId: string | null;
+  };
+};
+
 export default function SettingsPage() {
   const qc = useQueryClient();
   const [languageRows, setLanguageRows] = useState<LanguageRow[]>([]);
   const [form, setForm] = useState<StudyForm | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [embeddingLimit, setEmbeddingLimit] = useState(200);
+  const [embeddingLanguageCode, setEmbeddingLanguageCode] = useState('');
+  const [embeddingLevel, setEmbeddingLevel] = useState('');
+  const [embeddingSetId, setEmbeddingSetId] = useState('');
+  const [embeddingMessage, setEmbeddingMessage] = useState<string | null>(null);
+  const normalizedEmbeddingLanguage = embeddingLanguageCode.trim().toLowerCase();
 
   const languagesQuery = useQuery({
     queryKey: ['admin', 'config', 'languages'],
@@ -94,6 +148,51 @@ export default function SettingsPage() {
   const setsQuery = useQuery({
     queryKey: ['admin', 'settings', 'sets'],
     queryFn: () => api<{ items: SetOption[]; total: number }>('/admin/vocab-sets?limit=200&page=1'),
+  });
+
+  const embeddingSummaryQuery = useQuery({
+    queryKey: [
+      'admin',
+      'vocab',
+      'embeddings',
+      'summary',
+      normalizedEmbeddingLanguage,
+      embeddingLevel,
+      embeddingSetId,
+    ],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (normalizedEmbeddingLanguage) params.set('languageCode', normalizedEmbeddingLanguage);
+      if (embeddingLevel) params.set('level', embeddingLevel);
+      if (embeddingSetId) params.set('setId', embeddingSetId);
+      const qs = params.toString();
+      return api<EmbeddingSummaryResponse>(
+        `/admin/vocabulary/embeddings/summary${qs ? `?${qs}` : ''}`,
+      );
+    },
+  });
+
+  const embeddingByLanguageLevelQuery = useQuery({
+    queryKey: [
+      'admin',
+      'vocab',
+      'embeddings',
+      'summary',
+      'by-language-level',
+      normalizedEmbeddingLanguage,
+      embeddingLevel,
+      embeddingSetId,
+    ],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (normalizedEmbeddingLanguage) params.set('languageCode', normalizedEmbeddingLanguage);
+      if (embeddingLevel) params.set('level', embeddingLevel);
+      if (embeddingSetId) params.set('setId', embeddingSetId);
+      const qs = params.toString();
+      return api<EmbeddingSummaryByLanguageLevelResponse>(
+        `/admin/vocabulary/embeddings/summary/by-language-level${qs ? `?${qs}` : ''}`,
+      );
+    },
   });
 
   useEffect(() => {
@@ -195,10 +294,39 @@ export default function SettingsPage() {
     },
   });
 
+  const backfillEmbeddingsMutation = useMutation({
+    mutationFn: (payload: { limit: number; languageCode?: string; level?: string; setId?: string }) =>
+      api<EmbeddingBackfillResponse>('/admin/vocabulary/embeddings/backfill', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: (result) => {
+      const appliedFilters = [
+        result.filters?.languageCode ? `language=${result.filters.languageCode}` : null,
+        result.filters?.level ? `level=${result.filters.level}` : null,
+        result.filters?.setId ? `set=${result.filters.setId}` : null,
+      ].filter(Boolean);
+      const filterText = appliedFilters.length ? ` Filters: ${appliedFilters.join(', ')}.` : '';
+      setEmbeddingMessage(
+        `Backfill completed: requested ${result.requested}, scanned ${result.scanned}, updated ${result.updated}, skipped ${result.skipped}.${filterText}`,
+      );
+      qc.invalidateQueries({ queryKey: ['admin', 'vocab'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'vocab', 'embeddings', 'summary'] });
+      qc.invalidateQueries({
+        queryKey: ['admin', 'vocab', 'embeddings', 'summary', 'by-language-level'],
+      });
+    },
+  });
+
   const refreshAll = () => {
     setSaveMessage(null);
+    setEmbeddingMessage(null);
     qc.invalidateQueries({ queryKey: ['admin', 'config'] });
     qc.invalidateQueries({ queryKey: ['admin', 'settings', 'sets'] });
+    qc.invalidateQueries({ queryKey: ['admin', 'vocab', 'embeddings', 'summary'] });
+    qc.invalidateQueries({
+      queryKey: ['admin', 'vocab', 'embeddings', 'summary', 'by-language-level'],
+    });
   };
 
   if (languagesQuery.isLoading || studyConfigQuery.isLoading || setsQuery.isLoading) {
@@ -241,6 +369,160 @@ export default function SettingsPage() {
 
       {saveMessage && <Alert severity="success">{saveMessage}</Alert>}
       {saveMutation.isError && <Alert severity="error">{(saveMutation.error as Error).message}</Alert>}
+
+      <Card>
+        <CardContent>
+          <Typography variant="subtitle1" gutterBottom>
+            AI embedding maintenance
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Trigger vocabulary embedding backfill as an admin operation. This updates missing vectors used by semantic search.
+          </Typography>
+          <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ xs: 'stretch', md: 'center' }}>
+            <TextField
+              type="number"
+              label="Batch size"
+              value={embeddingLimit}
+              onChange={(event) => {
+                const parsed = Number(event.target.value);
+                if (!Number.isFinite(parsed)) return;
+                setEmbeddingLimit(Math.max(1, Math.min(500, Math.floor(parsed))));
+              }}
+              inputProps={{ min: 1, max: 500 }}
+              sx={{ width: { xs: '100%', md: 180 } }}
+            />
+            <TextField
+              label="Language (optional)"
+              value={embeddingLanguageCode}
+              onChange={(event) => setEmbeddingLanguageCode(event.target.value)}
+              placeholder="de"
+              sx={{ width: { xs: '100%', md: 180 } }}
+            />
+            <TextField
+              select
+              label="Level (optional)"
+              value={embeddingLevel}
+              onChange={(event) => setEmbeddingLevel(event.target.value)}
+              sx={{ width: { xs: '100%', md: 180 } }}
+            >
+              <MenuItem value="">Any level</MenuItem>
+              {LEVELS.map((lvl) => (
+                <MenuItem key={lvl} value={lvl}>
+                  {lvl}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              select
+              label="Set (optional)"
+              value={embeddingSetId}
+              onChange={(event) => setEmbeddingSetId(event.target.value)}
+              sx={{ width: { xs: '100%', md: 260 } }}
+            >
+              <MenuItem value="">Any set</MenuItem>
+              {availableSets.map((set) => (
+                <MenuItem key={set.id} value={set.id}>
+                  {set.name} ({set.languageCode})
+                </MenuItem>
+              ))}
+            </TextField>
+            <Button
+              variant="contained"
+              disabled={backfillEmbeddingsMutation.isPending}
+              onClick={() => {
+                setEmbeddingMessage(null);
+                backfillEmbeddingsMutation.mutate({
+                  limit: embeddingLimit,
+                  ...(normalizedEmbeddingLanguage ? { languageCode: normalizedEmbeddingLanguage } : {}),
+                  ...(embeddingLevel ? { level: embeddingLevel } : {}),
+                  ...(embeddingSetId ? { setId: embeddingSetId } : {}),
+                });
+              }}
+            >
+              {backfillEmbeddingsMutation.isPending ? 'Running…' : 'Run embedding backfill'}
+            </Button>
+          </Stack>
+          {embeddingSummaryQuery.isLoading && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+              Loading embedding summary…
+            </Typography>
+          )}
+          {embeddingSummaryQuery.isError && (
+            <Alert severity="warning" sx={{ mt: 2 }}>
+              {(embeddingSummaryQuery.error as Error).message}
+            </Alert>
+          )}
+          {embeddingByLanguageLevelQuery.isError && (
+            <Alert severity="warning" sx={{ mt: 2 }}>
+              {(embeddingByLanguageLevelQuery.error as Error).message}
+            </Alert>
+          )}
+          {embeddingSummaryQuery.data && (
+            <Stack direction={{ xs: 'column', md: 'row' }} spacing={1} sx={{ mt: 2 }}>
+              <Chip size="small" label={`Total: ${embeddingSummaryQuery.data.total}`} />
+              <Chip size="small" color="success" label={`Embedded: ${embeddingSummaryQuery.data.embedded}`} />
+              <Chip size="small" color="warning" label={`Missing: ${embeddingSummaryQuery.data.missing}`} />
+              <Chip size="small" variant="outlined" label={`Skipped: ${embeddingSummaryQuery.data.skipped}`} />
+            </Stack>
+          )}
+          {embeddingByLanguageLevelQuery.isLoading && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+              Loading by language and level…
+            </Typography>
+          )}
+          {embeddingByLanguageLevelQuery.data && (
+            <TableContainer component={Paper} variant="outlined" sx={{ mt: 1.5 }}>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Language</TableCell>
+                    <TableCell>Level</TableCell>
+                    <TableCell align="right">Embedded</TableCell>
+                    <TableCell align="right">Missing</TableCell>
+                    <TableCell align="right">Skipped</TableCell>
+                    <TableCell align="right">Total</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {embeddingByLanguageLevelQuery.data.rows.length ? (
+                    embeddingByLanguageLevelQuery.data.rows.map((row) => (
+                      <TableRow key={`${row.languageCode}-${row.level}`}>
+                        <TableCell>{row.languageCode}</TableCell>
+                        <TableCell>{row.level}</TableCell>
+                        <TableCell align="right">{row.embedded}</TableCell>
+                        <TableCell align="right">{row.missing}</TableCell>
+                        <TableCell align="right">{row.skipped}</TableCell>
+                        <TableCell align="right">{row.total}</TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={6}>
+                        <Typography variant="body2" color="text.secondary" align="center">
+                          No rows for the selected filters.
+                        </Typography>
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+          <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+            Missing = approved words with no embedding. Skipped = non-approved words with no embedding.
+          </Typography>
+          {embeddingMessage && (
+            <Alert severity="success" sx={{ mt: 2 }}>
+              {embeddingMessage}
+            </Alert>
+          )}
+          {backfillEmbeddingsMutation.isError && (
+            <Alert severity="error" sx={{ mt: 2 }}>
+              {(backfillEmbeddingsMutation.error as Error).message}
+            </Alert>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardContent>

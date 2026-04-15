@@ -14,6 +14,7 @@ import ScheduleIcon from '@mui/icons-material/Schedule'
 import QuizIcon from '@mui/icons-material/Quiz'
 import SchoolIcon from '@mui/icons-material/School'
 import SettingsIcon from '@mui/icons-material/Settings'
+import TravelExploreIcon from '@mui/icons-material/TravelExplore'
 import SwipeLeftIcon from '@mui/icons-material/SwipeLeft'
 import SwipeRightIcon from '@mui/icons-material/SwipeRight'
 import VerifiedIcon from '@mui/icons-material/Verified'
@@ -67,6 +68,7 @@ import {
   recordReview,
   fetchSettings,
   saveSettings,
+  semanticSearchVocabulary,
 } from './api/vocabulary'
 import { getLanguages, getStudyConfig, type FeaturedSet, type StudyConfig } from './api/config'
 import { getStats, type UserStats } from './api/stats'
@@ -187,6 +189,8 @@ function App() {
     level: 'A1',
   })
   const [authError, setAuthError] = useState<string | null>(null)
+  const [semanticSearchInput, setSemanticSearchInput] = useState('')
+  const [debouncedSemanticSearchInput, setDebouncedSemanticSearchInput] = useState('')
   const [authLoading, setAuthLoading] = useState(false)
   const [notificationsEnabled, setNotificationsEnabled] = useState(true)
   const [weeklyReviewGoal, setWeeklyReviewGoal] = useState(70)
@@ -229,6 +233,13 @@ function App() {
       return 'UTC'
     }
   }, [])
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      setDebouncedSemanticSearchInput(semanticSearchInput.trim())
+    }, 280)
+    return () => window.clearTimeout(handle)
+  }, [semanticSearchInput])
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window
   const [speechVoices, setSpeechVoices] = useState<SpeechSynthesisVoice[]>([])
   const speak = useCallback(
@@ -765,6 +776,28 @@ function App() {
       }),
     enabled: hydrated,
     staleTime: 60_000,
+  })
+
+  const semanticSearchEnabled =
+    hydrated && activePage === 'study' && debouncedSemanticSearchInput.length >= 2
+  const semanticSearchQuery = useQuery({
+    queryKey: [
+      'semantic-search',
+      debouncedSemanticSearchInput,
+      learningLang,
+      language,
+      level,
+    ],
+    queryFn: () =>
+      semanticSearchVocabulary({
+        q: debouncedSemanticSearchInput,
+        learningLang,
+        lang: language,
+        level,
+        limit: 8,
+      }),
+    enabled: semanticSearchEnabled,
+    staleTime: 30_000,
   })
 
   useEffect(() => {
@@ -1969,6 +2002,96 @@ function App() {
                     </Card>
                   </>
                 ))}
+
+              {activePage === 'study' && (
+                <Card>
+                  <CardContent className="space-y-2">
+                    <Stack direction="row" spacing={1} alignItems="center">
+                      <TravelExploreIcon color="primary" />
+                      <Typography variant="h6">{tt('semanticSearchTitle')}</Typography>
+                    </Stack>
+                    <TextField
+                      fullWidth
+                      size="small"
+                      label={tt('semanticSearchInputLabel')}
+                      value={semanticSearchInput}
+                      onChange={(event) => setSemanticSearchInput(event.target.value)}
+                      placeholder={tt('semanticSearchInputPlaceholder')}
+                    />
+                    {semanticSearchInput.trim().length > 0 &&
+                      semanticSearchInput.trim().length < 2 && (
+                        <Typography variant="caption" color="text.secondary">
+                          {tt('semanticSearchHintMinChars')}
+                        </Typography>
+                      )}
+                    {semanticSearchQuery.isFetching && (
+                      <Typography variant="caption" color="text.secondary">
+                        {tt('semanticSearchLoading')}
+                      </Typography>
+                    )}
+                    {semanticSearchQuery.isError && (
+                      <Typography variant="caption" color="error.main">
+                        {extractError(semanticSearchQuery.error)}
+                      </Typography>
+                    )}
+                    {semanticSearchEnabled && semanticSearchQuery.data && (
+                      <Stack spacing={1}>
+                        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                          <Chip
+                            size="small"
+                            label={
+                              semanticSearchQuery.data.usedSemantic
+                                ? tt('semanticSearchSourceHybrid')
+                                : tt('semanticSearchSourceKeyword')
+                            }
+                            variant="outlined"
+                            color={semanticSearchQuery.data.usedSemantic ? 'success' : 'default'}
+                          />
+                          <Typography variant="caption" color="text.secondary">
+                            {semanticSearchQuery.data.items.length} {tt('semanticSearchResultsCount')}
+                          </Typography>
+                        </Stack>
+                        {semanticSearchQuery.data.items.length ? (
+                          semanticSearchQuery.data.items.map((item) => (
+                            <Stack
+                              key={item.id}
+                              direction={{ xs: 'column', sm: 'row' }}
+                              alignItems={{ xs: 'flex-start', sm: 'center' }}
+                              justifyContent="space-between"
+                              spacing={1}
+                            >
+                              <Stack sx={{ minWidth: 0 }}>
+                                <Typography variant="body2" sx={wrappingTextSx}>
+                                  {item.word}
+                                  {item.translation ? ` — ${item.translation}` : ''}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary" sx={wrappingTextSx}>
+                                  {item.level} · {item.pos} · {tt('semanticSearchScoreLabel')} {Math.round(item.matchScore * 100)}%
+                                </Typography>
+                              </Stack>
+                              <Chip
+                                size="small"
+                                label={
+                                  item.matchSource === 'semantic'
+                                    ? tt('semanticSearchSourceSemantic')
+                                    : item.matchSource === 'hybrid'
+                                      ? tt('semanticSearchSourceHybrid')
+                                      : tt('semanticSearchSourceKeyword')
+                                }
+                                variant="outlined"
+                              />
+                            </Stack>
+                          ))
+                        ) : (
+                          <Typography variant="caption" color="text.secondary">
+                            {tt('semanticSearchNoResults')}
+                          </Typography>
+                        )}
+                      </Stack>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
 
               {activePage === 'study' && (
                 <Card>

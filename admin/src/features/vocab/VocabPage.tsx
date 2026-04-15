@@ -55,10 +55,21 @@ export default function VocabPage({
   const [level, setLevel] = useState('');
   const [moderationStatus, setModerationStatus] = useState('');
   const [filterSetId, setFilterSetId] = useState('');
+  const [embeddingStatus, setEmbeddingStatus] = useState('');
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
 
   const vocabQuery = useQuery({
-    queryKey: ['admin', 'vocab', page, query, languageCode, level, moderationStatus, filterSetId],
+    queryKey: [
+      'admin',
+      'vocab',
+      page,
+      query,
+      languageCode,
+      level,
+      moderationStatus,
+      filterSetId,
+      embeddingStatus,
+    ],
     queryFn: () =>
       api<{ items: any[]; total: number }>(
         `/admin/vocabulary?limit=20&page=${page}` +
@@ -66,7 +77,8 @@ export default function VocabPage({
           (languageCode ? `&languageCode=${encodeURIComponent(languageCode)}` : '') +
           (level ? `&level=${encodeURIComponent(level)}` : '') +
           (moderationStatus ? `&moderationStatus=${encodeURIComponent(moderationStatus)}` : '') +
-          (filterSetId ? `&setId=${encodeURIComponent(filterSetId)}` : ''),
+          (filterSetId ? `&setId=${encodeURIComponent(filterSetId)}` : '') +
+          (embeddingStatus ? `&hasEmbedding=${encodeURIComponent(embeddingStatus)}` : ''),
       ),
   });
 
@@ -222,6 +234,26 @@ export default function VocabPage({
                     </FormControl>
                   </Stack>
                 </TableCell>
+                <TableCell>
+                  <Stack spacing={0.5}>
+                    <Typography variant="caption">Embedding</Typography>
+                    <FormControl size="small" fullWidth>
+                      <Select
+                        value={embeddingStatus}
+                        onChange={(e) => {
+                          setPage(1);
+                          setEmbeddingStatus(e.target.value);
+                        }}
+                        displayEmpty
+                        sx={{ '& .MuiSelect-select': { py: 0.5, fontSize: 12 } }}
+                      >
+                        <MenuItem value="">All</MenuItem>
+                        <MenuItem value="embedded">Embedded</MenuItem>
+                        <MenuItem value="missing">Missing</MenuItem>
+                      </Select>
+                    </FormControl>
+                  </Stack>
+                </TableCell>
                 <TableCell>Example</TableCell>
                 <TableCell>Notes</TableCell>
                 <TableCell align="right">Actions</TableCell>
@@ -255,6 +287,14 @@ export default function VocabPage({
                     />
                   </TableCell>
                   <TableCell>{filterSetId ? '✓' : '—'}</TableCell>
+                  <TableCell>
+                    <Chip
+                      size="small"
+                      label={v.hasEmbedding ? 'Embedded' : 'Missing'}
+                      color={v.hasEmbedding ? 'success' : 'default'}
+                      variant={v.hasEmbedding ? 'filled' : 'outlined'}
+                    />
+                  </TableCell>
                   <TableCell sx={{ maxWidth: 200 }}>
                     <Typography variant="body2" color="text.secondary" noWrap>
                       {v.example ?? '—'}
@@ -293,7 +333,7 @@ export default function VocabPage({
                 </TableRow>
               )) : (
                 <TableRow>
-                  <TableCell colSpan={10}>
+                  <TableCell colSpan={11}>
                     <Typography variant="body2" color="text.secondary" align="center">
                       No vocabulary found for the selected filters.
                     </Typography>

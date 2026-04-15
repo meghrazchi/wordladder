@@ -5,7 +5,7 @@ Backend API for Wort Ladder.
 ## Requirements
 - Node.js 24.13.0+
 - npm
-- PostgreSQL
+- PostgreSQL (with `pgvector` extension for semantic search)
 
 ## Setup
 ```bash
@@ -27,6 +27,8 @@ API runs on `http://localhost:4000` by default.
 - `OPENAI_API_KEY` (required for AI Conversation and AI Writing Reviewer)
 - `OPENAI_MODEL` (optional, default `gpt-5.2`)
 - `OPENAI_API_URL` (optional override, chat-completions endpoint)
+- `OPENAI_EMBEDDING_MODEL` (optional, default `text-embedding-3-small`)
+- `OPENAI_EMBEDDING_API_URL` (optional override, default OpenAI embeddings endpoint)
 
 ## AI Conversation Practice
 - Endpoints:
@@ -46,6 +48,14 @@ API runs on `http://localhost:4000` by default.
 - Auth rule: authenticated users only.
 - Token rule: each writing review costs 3 AI tokens.
 - Reward rule: each completed writing review grants activity points.
+
+## Semantic Vocabulary Search
+- Endpoint: `GET /api/vocabulary/semantic-search`.
+- Storage: `Vocabulary.embedding` using PostgreSQL `pgvector`.
+- Ranking: hybrid of semantic similarity and keyword match score.
+- Embedding maintenance:
+  - Auto-sync on vocabulary create/update (admin upsert).
+  - Batch backfill endpoint: `POST /api/admin/vocabulary/embeddings/backfill`.
 
 ## Useful Commands
 ```bash

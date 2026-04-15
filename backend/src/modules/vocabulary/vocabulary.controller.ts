@@ -6,6 +6,7 @@ import { RecordReviewDto } from './dto/record-review.dto';
 import { GetSettingsQueryDto, StudySettingsDto, UpsertSettingsDto } from './dto/settings.dto';
 import { DailyStudyResponseDto, VocabularyProgressDto } from './dto/vocabulary-card.dto';
 import { UserStatsDto } from './dto/stats.dto';
+import { SemanticSearchQueryDto } from './dto/semantic-search-query.dto';
 import { VocabularyService } from './vocabulary.service';
 
 @ApiTags('vocabulary')
@@ -59,5 +60,13 @@ export class VocabularyController {
     @Query('timezone') timezone?: string,
   ): Promise<UserStatsDto> {
     return this.vocabularyService.getUserStats(userId, timezone);
+  }
+
+  @Public()
+  @Get('semantic-search')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Semantic vocabulary search with hybrid keyword fallback' })
+  semanticSearch(@Query() query: SemanticSearchQueryDto) {
+    return this.vocabularyService.semanticSearch(query);
   }
 }

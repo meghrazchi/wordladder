@@ -1,12 +1,13 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailerService } from '../../common/mail/mailer.service';
-import { CEFRLevel, QuizAttemptStatus, QuizMode, UserRole, UserStatus, VocabularyModerationStatus } from '@prisma/client';
+import { CEFRLevel, Prisma, QuizAttemptStatus, QuizMode, UserRole, UserStatus, VocabularyModerationStatus } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { hashPassword } from '../../common/auth/password.util';
 import { DEFAULT_BASE_AI_TOKENS, RewardsService } from '../rewards/rewards.service';
+import { EmbeddingBackfillFilters, VocabularyEmbeddingService } from '../vocabulary/vocabulary-embedding.service';
 
 @Injectable()
 export class AdminService {
@@ -15,6 +16,7 @@ export class AdminService {
     private readonly mailer: MailerService,
     private readonly config: ConfigService,
     private readonly rewardsService: RewardsService,
+    private readonly vocabularyEmbeddingService: VocabularyEmbeddingService,
   ) {}
 
   async stats() {
@@ -764,12 +766,138 @@ export class AdminService {
     setId?: string,
     moderationStatus?: string,
     query?: string,
+    hasEmbedding?: string,
   ) {
+    const embeddingFilter = this.parseEmbeddingFilter(hasEmbedding);
+    const parsedModerationStatus = moderationStatus
+      ? this.parseModerationStatus(moderationStatus)
+      : undefined;
+
+    if (embeddingFilter !== undefined) {
+      const whereParts: Prisma.Sql[] = [];
+      if (languageCode) whereParts.push(Prisma.sql`v."languageCode" = ${languageCode}`);
+      if (level) whereParts.push(Prisma.sql`v.level = ${level}::"CEFRLevel"`);
+      if (parsedModerationStatus) {
+        whereParts.push(
+          Prisma.sql`v."moderationStatus" = ${parsedModerationStatus}::"VocabularyModerationStatus"`,
+        );
+      }
+      if (setId) {
+        whereParts.push(
+          Prisma.sql`EXISTS (
+            SELECT 1
+            FROM "VocabularySetItem" vsi
+            WHERE vsi."vocabularyId" = v.id
+              AND vsi."setId" = ${setId}::uuid
+          )`,
+        );
+      }
+      if (query) {
+        const term = `%${query}%`;
+        whereParts.push(
+          Prisma.sql`(
+            v.word ILIKE ${term}
+            OR v.lemma ILIKE ${term}
+            OR v.example ILIKE ${term}
+            OR v.notes ILIKE ${term}
+          )`,
+        );
+      }
+      whereParts.push(
+        embeddingFilter
+          ? Prisma.sql`v."embedding" IS NOT NULL`
+          : Prisma.sql`v."embedding" IS NULL`,
+      );
+
+      let whereSql = whereParts[0];
+      for (let index = 1; index < whereParts.length; index += 1) {
+        whereSql = Prisma.sql`${whereSql} AND ${whereParts[index]}`;
+      }
+
+      const orderSql =
+        parsedModerationStatus && parsedModerationStatus !== VocabularyModerationStatus.APPROVED
+          ? Prisma.sql`ORDER BY v."updatedAt" DESC, v."createdAt" DESC`
+          : Prisma.sql`ORDER BY v.rank ASC`;
+
+      const rows = await this.prisma.$queryRaw<
+        Array<{
+          id: string;
+          word: string;
+          level: CEFRLevel;
+          languageCode: string;
+          rank: number;
+          example: string | null;
+          notes: string | null;
+          moderationStatus: VocabularyModerationStatus;
+          moderationNotes: string | null;
+          moderatedAt: Date | null;
+          createdAt: Date;
+          updatedAt: Date;
+          translationCount: number | bigint;
+          hasEmbedding: boolean;
+        }>
+      >(
+        Prisma.sql`SELECT
+            v.id,
+            v.word,
+            v.level,
+            v."languageCode" as "languageCode",
+            v.rank,
+            v.example,
+            v.notes,
+            v."moderationStatus" as "moderationStatus",
+            v."moderationNotes" as "moderationNotes",
+            v."moderatedAt" as "moderatedAt",
+            v."createdAt" as "createdAt",
+            v."updatedAt" as "updatedAt",
+            (
+              SELECT count(*)::bigint
+              FROM "VocabularyTranslation" vt
+              WHERE vt."vocabularyId" = v.id
+            ) as "translationCount",
+            (v."embedding" IS NOT NULL) as "hasEmbedding"
+          FROM "Vocabulary" v
+          WHERE ${whereSql}
+          ${orderSql}
+          OFFSET ${skip}
+          LIMIT ${take}`,
+      );
+
+      const totalRows = await this.prisma.$queryRaw<Array<{ total: number | bigint }>>(
+        Prisma.sql`SELECT count(*)::bigint as total
+          FROM "Vocabulary" v
+          WHERE ${whereSql}`,
+      );
+      const totalValue = totalRows[0]?.total ?? 0;
+
+      return {
+        total: Number(totalValue),
+        items: rows.map((row) => ({
+          id: row.id,
+          word: row.word,
+          level: row.level,
+          languageCode: row.languageCode,
+          rank: row.rank,
+          example: row.example,
+          notes: row.notes,
+          moderationStatus: row.moderationStatus,
+          moderationNotes: row.moderationNotes,
+          moderatedAt: row.moderatedAt,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+          hasEmbedding: Boolean(row.hasEmbedding),
+          _count: {
+            translations: Number(row.translationCount ?? 0),
+          },
+        })),
+      };
+    }
+
     const where: any = {};
     if (languageCode) where.languageCode = languageCode;
     if (level) where.level = level as any;
-    if (moderationStatus) {
-      where.moderationStatus = this.parseModerationStatus(moderationStatus);
+    if (parsedModerationStatus) {
+      where.moderationStatus = parsedModerationStatus;
     }
     if (setId) {
       where.setItems = { some: { setId } };
@@ -786,7 +914,7 @@ export class AdminService {
       this.prisma.vocabulary.findMany({
         where,
         orderBy:
-          moderationStatus && moderationStatus !== VocabularyModerationStatus.APPROVED
+          parsedModerationStatus && parsedModerationStatus !== VocabularyModerationStatus.APPROVED
             ? [{ updatedAt: 'desc' }, { createdAt: 'desc' }]
             : [{ rank: 'asc' }],
         skip,
@@ -813,7 +941,36 @@ export class AdminService {
       }),
       this.prisma.vocabulary.count({ where }),
     ]);
-    return { total, items };
+
+    const ids = items.map((item) => item.id);
+    let embeddingMap = new Map<string, boolean>();
+    if (ids.length) {
+      const rows = await this.prisma.$queryRaw<{ id: string; hasEmbedding: boolean }[]>(
+        Prisma.sql`SELECT
+            v.id,
+            (v."embedding" IS NOT NULL) as "hasEmbedding"
+          FROM "Vocabulary" v
+          WHERE v.id IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})`,
+      );
+      embeddingMap = new Map(rows.map((row) => [row.id, Boolean(row.hasEmbedding)]));
+    }
+
+    return {
+      total,
+      items: items.map((item) => ({
+        ...item,
+        hasEmbedding: embeddingMap.get(item.id) ?? false,
+      })),
+    };
+  }
+
+  private parseEmbeddingFilter(value?: string): boolean | undefined {
+    if (!value) return undefined;
+    const normalized = value.trim().toLowerCase();
+    if (!normalized) return undefined;
+    if (['true', '1', 'yes', 'embedded'].includes(normalized)) return true;
+    if (['false', '0', 'no', 'missing'].includes(normalized)) return false;
+    throw new BadRequestException('hasEmbedding must be one of: embedded, missing, true, false');
   }
 
   async upsertVocabulary(id: string | null, data: any) {
@@ -847,7 +1004,7 @@ export class AdminService {
         : {};
 
     if (id) {
-      return this.prisma.vocabulary.update({
+      const updated = await this.prisma.vocabulary.update({
         where: { id },
         data: {
           word,
@@ -863,8 +1020,10 @@ export class AdminService {
           ...moderationUpdate,
         },
       });
+      await this.vocabularyEmbeddingService.syncVocabularyEmbedding(updated.id);
+      return updated;
     }
-    return this.prisma.vocabulary.create({
+    const created = await this.prisma.vocabulary.create({
       data: {
         word,
         level,
@@ -884,6 +1043,8 @@ export class AdminService {
             : null,
       },
     });
+    await this.vocabularyEmbeddingService.syncVocabularyEmbedding(created.id);
+    return created;
   }
 
   async deleteVocabulary(id: string) {
@@ -922,6 +1083,146 @@ export class AdminService {
         },
       },
     });
+  }
+
+  async backfillVocabularyEmbeddings(input: EmbeddingBackfillFilters = {}) {
+    const value = typeof input.limit === 'number' ? input.limit : Number(input.limit);
+    const batchSize = Number.isFinite(value) && value > 0 ? Math.min(500, Math.floor(value)) : 200;
+    const { languageCode, level, setId } = this.normalizeEmbeddingFilters(input);
+
+    return this.vocabularyEmbeddingService.backfillMissingEmbeddings({
+      limit: batchSize,
+      languageCode,
+      level,
+      setId,
+    });
+  }
+
+  async getVocabularyEmbeddingSummary(input: EmbeddingBackfillFilters = {}) {
+    const { languageCode, level, setId } = this.normalizeEmbeddingFilters(input);
+    const whereParts: Prisma.Sql[] = [];
+
+    if (languageCode) whereParts.push(Prisma.sql`v."languageCode" = ${languageCode}`);
+    if (level) whereParts.push(Prisma.sql`v.level = ${level}::"CEFRLevel"`);
+    if (setId) {
+      whereParts.push(
+        Prisma.sql`EXISTS (
+          SELECT 1
+          FROM "VocabularySetItem" vsi
+          WHERE vsi."vocabularyId" = v.id
+            AND vsi."setId" = ${setId}::uuid
+        )`,
+      );
+    }
+
+    const whereSql =
+      whereParts.length > 0
+        ? whereParts.reduce((acc, part) => Prisma.sql`${acc} AND ${part}`)
+        : Prisma.sql`TRUE`;
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        total: number | bigint;
+        embedded: number | bigint;
+        missing: number | bigint;
+        skipped: number | bigint;
+      }>
+    >(
+      Prisma.sql`SELECT
+          count(*)::bigint as total,
+          count(*) FILTER (WHERE v."embedding" IS NOT NULL)::bigint as embedded,
+          count(*) FILTER (
+            WHERE v."embedding" IS NULL
+              AND v."moderationStatus" = ${VocabularyModerationStatus.APPROVED}::"VocabularyModerationStatus"
+          )::bigint as missing,
+          count(*) FILTER (
+            WHERE v."embedding" IS NULL
+              AND v."moderationStatus" <> ${VocabularyModerationStatus.APPROVED}::"VocabularyModerationStatus"
+          )::bigint as skipped
+        FROM "Vocabulary" v
+        WHERE ${whereSql}`,
+    );
+
+    const summary = rows[0] ?? { total: 0, embedded: 0, missing: 0, skipped: 0 };
+    return {
+      total: Number(summary.total),
+      embedded: Number(summary.embedded),
+      missing: Number(summary.missing),
+      skipped: Number(summary.skipped),
+      filters: {
+        languageCode: languageCode ?? null,
+        level: level ?? null,
+        setId: setId ?? null,
+      },
+    };
+  }
+
+  async getVocabularyEmbeddingSummaryByLanguageLevel(input: EmbeddingBackfillFilters = {}) {
+    const { languageCode, level, setId } = this.normalizeEmbeddingFilters(input);
+    const whereParts: Prisma.Sql[] = [];
+
+    if (languageCode) whereParts.push(Prisma.sql`v."languageCode" = ${languageCode}`);
+    if (level) whereParts.push(Prisma.sql`v.level = ${level}::"CEFRLevel"`);
+    if (setId) {
+      whereParts.push(
+        Prisma.sql`EXISTS (
+          SELECT 1
+          FROM "VocabularySetItem" vsi
+          WHERE vsi."vocabularyId" = v.id
+            AND vsi."setId" = ${setId}::uuid
+        )`,
+      );
+    }
+
+    const whereSql =
+      whereParts.length > 0
+        ? whereParts.reduce((acc, part) => Prisma.sql`${acc} AND ${part}`)
+        : Prisma.sql`TRUE`;
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        languageCode: string;
+        level: CEFRLevel;
+        total: number | bigint;
+        embedded: number | bigint;
+        missing: number | bigint;
+        skipped: number | bigint;
+      }>
+    >(
+      Prisma.sql`SELECT
+          v."languageCode" as "languageCode",
+          v.level,
+          count(*)::bigint as total,
+          count(*) FILTER (WHERE v."embedding" IS NOT NULL)::bigint as embedded,
+          count(*) FILTER (
+            WHERE v."embedding" IS NULL
+              AND v."moderationStatus" = ${VocabularyModerationStatus.APPROVED}::"VocabularyModerationStatus"
+          )::bigint as missing,
+          count(*) FILTER (
+            WHERE v."embedding" IS NULL
+              AND v."moderationStatus" <> ${VocabularyModerationStatus.APPROVED}::"VocabularyModerationStatus"
+          )::bigint as skipped
+        FROM "Vocabulary" v
+        WHERE ${whereSql}
+        GROUP BY v."languageCode", v.level
+        ORDER BY v."languageCode" ASC, v.level ASC`,
+    );
+
+    return {
+      rows: rows.map((row) => ({
+        languageCode: row.languageCode,
+        level: row.level,
+        total: Number(row.total),
+        embedded: Number(row.embedded),
+        missing: Number(row.missing),
+        skipped: Number(row.skipped),
+      })),
+      filters: {
+        languageCode: languageCode ?? null,
+        level: level ?? null,
+        setId: setId ?? null,
+      },
+    };
   }
 
   async getVocabularyModerationSummary() {
@@ -1434,6 +1735,21 @@ export class AdminService {
       throw new BadRequestException('Invalid moderation status');
     }
     return status as VocabularyModerationStatus;
+  }
+
+  private normalizeEmbeddingFilters(input: EmbeddingBackfillFilters) {
+    const languageCode = input.languageCode?.trim().toLowerCase() || undefined;
+    const level = input.level || undefined;
+    const setId = input.setId?.trim() || undefined;
+
+    if (level && !Object.values(CEFRLevel).includes(level)) {
+      throw new BadRequestException(`Invalid level: ${String(level)}`);
+    }
+    if (setId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(setId)) {
+      throw new BadRequestException('setId must be a valid UUID');
+    }
+
+    return { languageCode, level, setId };
   }
 
   private isResolvedModerationStatus(status: VocabularyModerationStatus) {

@@ -9,7 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { UserRole, UserStatus } from '@prisma/client';
+import { CEFRLevel, UserRole, UserStatus } from '@prisma/client';
 import { AdminService } from './admin.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -17,6 +17,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { RateLimit } from '../../common/decorators/rate-limit.decorator';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { GrantUserTokensDto } from './dto/grant-user-tokens.dto';
+import { BackfillVocabularyEmbeddingsDto } from './dto/backfill-vocabulary-embeddings.dto';
 
 @ApiTags('admin')
 @ApiBearerAuth()
@@ -90,6 +91,7 @@ export class AdminController {
     @Query('setId') setId?: string,
     @Query('moderationStatus') moderationStatus?: string,
     @Query('q') query?: string,
+    @Query('hasEmbedding') hasEmbedding?: string,
   ) {
     const take = Math.min(Number(limit) || 50, 200);
     const skip = (Number(page) - 1) * take;
@@ -101,6 +103,7 @@ export class AdminController {
       setId,
       moderationStatus,
       query,
+      hasEmbedding,
     );
   }
 
@@ -125,6 +128,37 @@ export class AdminController {
   @Post('vocabulary/:id/delete')
   delete(@Param('id') id: string) {
     return this.admin.deleteVocabulary(id);
+  }
+
+  @Post('vocabulary/embeddings/backfill')
+  backfillVocabularyEmbeddings(@Body() body: BackfillVocabularyEmbeddingsDto) {
+    return this.admin.backfillVocabularyEmbeddings(body);
+  }
+
+  @Get('vocabulary/embeddings/summary')
+  vocabularyEmbeddingSummary(
+    @Query('languageCode') languageCode?: string,
+    @Query('level') level?: string,
+    @Query('setId') setId?: string,
+  ) {
+    return this.admin.getVocabularyEmbeddingSummary({
+      languageCode,
+      level: level as CEFRLevel | undefined,
+      setId,
+    });
+  }
+
+  @Get('vocabulary/embeddings/summary/by-language-level')
+  vocabularyEmbeddingSummaryByLanguageLevel(
+    @Query('languageCode') languageCode?: string,
+    @Query('level') level?: string,
+    @Query('setId') setId?: string,
+  ) {
+    return this.admin.getVocabularyEmbeddingSummaryByLanguageLevel({
+      languageCode,
+      level: level as CEFRLevel | undefined,
+      setId,
+    });
   }
 
   @Get('vocabulary/:id')

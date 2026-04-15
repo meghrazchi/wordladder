@@ -46,6 +46,9 @@ describe('VocabularyService', () => {
       bonusTokensPerCycle: 5,
     }),
   };
+  const vocabularyEmbeddingService = {
+    embedText: jest.fn(),
+  };
 
   let service: VocabularyService;
 
@@ -64,7 +67,12 @@ describe('VocabularyService', () => {
       featuredSetIds: [],
       featuredSets: [],
     });
-    service = new VocabularyService(prisma, appConfig as any, rewards as any);
+    service = new VocabularyService(
+      prisma,
+      appConfig as any,
+      rewards as any,
+      vocabularyEmbeddingService as any,
+    );
   });
 
   afterEach(() => {

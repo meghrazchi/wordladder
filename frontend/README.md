@@ -18,6 +18,7 @@ Default dev URL: `http://localhost:5173`
 
 ## Main Feature Areas
 - Study cards and review actions
+- Semantic vocabulary search in Study section (meaning-based lookup with hybrid results)
 - Quiz section (level/mode, daily caps, results)
 - AI Conversation Practice section:
   - scenario selection

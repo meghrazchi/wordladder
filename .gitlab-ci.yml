@@ -184,6 +184,7 @@ admin:docker:
 #   DEPLOY_PATH (e.g. /opt/word-ladder)
 #   POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, DATABASE_URL, VITE_API_URL,
 #   GOOGLE_CLIENT_ID, VITE_GOOGLE_CLIENT_ID, OPENAI_API_KEY, OPENAI_MODEL, OPENAI_API_URL,
+#   OPENAI_EMBEDDING_MODEL, OPENAI_EMBEDDING_API_URL,
 #   RATE_LIMIT_* and other app secrets.
 deploy:production:
   stage: deploy
@@ -223,7 +224,7 @@ deploy:production:
   script:
     - set -euo pipefail
     - set -x
-    - '[ -n "${OPENAI_API_KEY:-}" ] || (echo "ERROR: OPENAI_API_KEY is required for production AI Conversation." && exit 1)'
+    - '[ -n "${OPENAI_API_KEY:-}" ] || (echo "ERROR: OPENAI_API_KEY is required for production AI features." && exit 1)'
     - export BACKEND_IMAGE="${BACKEND_IMAGE_NAME}:${CI_COMMIT_SHA}"
     - export FRONTEND_IMAGE="${FRONTEND_IMAGE_NAME}:${CI_COMMIT_SHA}"
     - export ADMIN_IMAGE="${ADMIN_IMAGE_NAME}:${CI_COMMIT_SHA}"
@@ -257,6 +258,8 @@ deploy:production:
       OPENAI_API_KEY=${OPENAI_API_KEY:-}
       OPENAI_MODEL=${OPENAI_MODEL:-gpt-5.2}
       OPENAI_API_URL=${OPENAI_API_URL:-}
+      OPENAI_EMBEDDING_MODEL=${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
+      OPENAI_EMBEDDING_API_URL=${OPENAI_EMBEDDING_API_URL:-}
       VITE_API_URL=${VITE_API_URL:-https://api-word-ladder.meghrazchi.com}
       VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID:-}
       VITE_API_BASE=${VITE_API_BASE:-${VITE_API_URL:-https://api-word-ladder.meghrazchi.com}/api}
