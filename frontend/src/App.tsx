@@ -479,6 +479,12 @@ function App() {
   const maxDailyWordsAllowed =
     (userId?.startsWith('g-') ? studyConfig?.guestDailyNewWords : studyConfig?.maxDailyNewWords) ??
     50
+  const activeLearningLanguageLabel = useMemo(
+    () =>
+      availableLearningLanguages.find((lang) => lang.code === learningLang)?.label ??
+      learningLang.toUpperCase(),
+    [availableLearningLanguages, learningLang],
+  )
   const selectedFeaturedSet = useMemo(
     () => featuredSets.find((set) => set.id === selectedSetId),
     [featuredSets, selectedSetId],
@@ -1573,6 +1579,7 @@ function App() {
                   userId={userId!}
                   level={level}
                   learningLang={learningLang}
+                  learningLangLabel={activeLearningLanguageLabel}
                   deckWords={deck.map((card) => card.word)}
                   uiLang={language}
                   aiTokens={stats?.aiTokens}

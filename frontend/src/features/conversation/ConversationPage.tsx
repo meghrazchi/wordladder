@@ -1,4 +1,5 @@
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -37,6 +38,7 @@ type Props = {
   userId: string
   level: CEFRLevel
   learningLang: string
+  learningLangLabel?: string
   deckWords?: string[]
   uiLang: string
   aiTokens?: number
@@ -90,6 +92,7 @@ export default function ConversationPage({
   userId,
   level,
   learningLang,
+  learningLangLabel,
   deckWords = [],
   uiLang,
   aiTokens,
@@ -220,6 +223,9 @@ export default function ConversationPage({
     }
     return cleaned
   }, [deckWords])
+  const deckWordsPreview = useMemo(() => normalizedDeckWords.slice(0, 6), [normalizedDeckWords])
+  const displayLearningLanguage =
+    learningLangLabel?.trim() || learningLang.trim().toUpperCase()
 
   const isSessionClosed = sessionQuery.data?.session.status === 'CLOSED'
   const messages = sessionQuery.data?.messages ?? []
@@ -297,6 +303,30 @@ export default function ConversationPage({
       <Card>
         <CardContent>
           <Stack spacing={2}>
+            <Alert severity="info" variant="outlined">
+              <Stack spacing={1}>
+                <Typography variant="body2">{tt('conversationHintDeckBased')}</Typography>
+                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                  <Chip
+                    size="small"
+                    label={`${tt('conversationHintDeckLanguageLabel')}: ${displayLearningLanguage}`}
+                  />
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={`${tt('conversationHintDeckWordsLabel')}: ${normalizedDeckWords.length}`}
+                  />
+                </Stack>
+                <Typography variant="caption" color="text.secondary">
+                  {deckWordsPreview.length
+                    ? `${tt('conversationHintDeckWordsPreview')}: ${deckWordsPreview.join(', ')}`
+                    : tt('conversationHintNoDeckWords')}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {tt('conversationHintTopicLock')}
+                </Typography>
+              </Stack>
+            </Alert>
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }}>
               <FormControl size="small" sx={{ minWidth: { xs: '100%', md: 260 } }}>
                 <InputLabel id="conversation-scenario-label">{tt('conversationScenario')}</InputLabel>

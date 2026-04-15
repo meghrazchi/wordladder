@@ -42,6 +42,15 @@ export const ar = {
   conversationLoading: 'جارٍ تحميل المحادثة...',
   conversationTokens: 'رموز الذكاء الاصطناعي',
   conversationTokenCostHint: 'كل رد من الذكاء الاصطناعي يكلف رمزين',
+  conversationHintDeckBased:
+    'المحادثات تستخدم لغة المجموعة الحالية ومفرداتها.',
+  conversationHintDeckLanguageLabel: 'لغة المجموعة',
+  conversationHintDeckWordsLabel: 'كلمات المجموعة',
+  conversationHintDeckWordsPreview: 'أمثلة من الكلمات',
+  conversationHintNoDeckWords:
+    'لا توجد كلمات نشطة في المجموعة بعد. ابدأ الدراسة أولًا لتحميل سياق المجموعة.',
+  conversationHintTopicLock:
+    'يتبع الذكاء الاصطناعي المحادثة بناءً على الموضوع الذي اخترته.',
   quizTitle: 'الاختبار',
   quizMode: 'وضع الاختبار',
   quizLength: 'مدة الاختبار',

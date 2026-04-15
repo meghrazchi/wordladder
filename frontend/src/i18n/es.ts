@@ -42,6 +42,15 @@ export const es = {
   conversationLoading: 'Cargando conversación...',
   conversationTokens: 'Tokens de IA',
   conversationTokenCostHint: 'Cada respuesta de IA cuesta 2 tokens',
+  conversationHintDeckBased:
+    'Las conversaciones usan el idioma de tu mazo actual y su vocabulario.',
+  conversationHintDeckLanguageLabel: 'Idioma del mazo',
+  conversationHintDeckWordsLabel: 'Palabras del mazo',
+  conversationHintDeckWordsPreview: 'Palabras de ejemplo',
+  conversationHintNoDeckWords:
+    'Aún no hay palabras activas del mazo. Empieza a estudiar para cargar el contexto del mazo.',
+  conversationHintTopicLock:
+    'La IA sigue la conversación según el tema seleccionado.',
   quizTitle: 'Quiz',
   quizMode: 'Modo de quiz',
   quizLength: 'Duración del quiz',

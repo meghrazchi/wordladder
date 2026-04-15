@@ -42,6 +42,14 @@ export const en = {
   conversationLoading: 'Loading conversation...',
   conversationTokens: 'AI tokens',
   conversationTokenCostHint: 'Each AI reply costs 2 tokens',
+  conversationHintDeckBased: 'Conversations use your current deck language and deck vocabulary.',
+  conversationHintDeckLanguageLabel: 'Deck language',
+  conversationHintDeckWordsLabel: 'Deck words',
+  conversationHintDeckWordsPreview: 'Sample deck words',
+  conversationHintNoDeckWords:
+    'No active deck words found yet. Start study first to load deck context.',
+  conversationHintTopicLock:
+    'The AI follows the conversation based on your selected topic.',
   quizTitle: 'Quiz',
   quizMode: 'Quiz mode',
   quizLength: 'Quiz length',

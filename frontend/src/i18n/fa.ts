@@ -42,6 +42,15 @@ export const fa = {
   conversationLoading: 'در حال بارگذاری مکالمه...',
   conversationTokens: 'توکن‌های هوش مصنوعی',
   conversationTokenCostHint: 'هر پاسخ هوش مصنوعی ۲ توکن هزینه دارد',
+  conversationHintDeckBased:
+    'مکالمه‌ها از زبان دک فعلی و واژگان همان دک استفاده می‌کنند.',
+  conversationHintDeckLanguageLabel: 'زبان دک',
+  conversationHintDeckWordsLabel: 'واژه‌های دک',
+  conversationHintDeckWordsPreview: 'نمونه واژه‌ها',
+  conversationHintNoDeckWords:
+    'هنوز واژه فعالی در دک پیدا نشد. ابتدا بخش مطالعه را شروع کنید تا زمینه دک بارگذاری شود.',
+  conversationHintTopicLock:
+    'هوش مصنوعی مکالمه را بر اساس موضوع انتخاب‌شده شما دنبال می‌کند.',
   quizTitle: 'آزمون',
   quizMode: 'حالت آزمون',
   quizLength: 'طول آزمون',

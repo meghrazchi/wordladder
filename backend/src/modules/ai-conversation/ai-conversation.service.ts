@@ -28,6 +28,13 @@ const OPENAI_TRANSIENT_MAX_RETRIES = 2;
 const OPENAI_RETRY_DELAY_MS = 700;
 const DEFAULT_OPENAI_MODEL = 'gpt-5.2';
 const COMPATIBILITY_FALLBACK_MODEL = 'gpt-4o-mini';
+const BLOCKED_SCENARIO_PATTERNS: RegExp[] = [
+  /\b(porn|pornography|xxx|nsfw|onlyfans|erotic|nude|nudes|fetish|bdsm|escort|hook ?up)\b/i,
+  /\b(sex|sexual|sexting|sexchat)\b/i,
+  /\b(rape|molest|incest|bestiality|child\s*sex|child\s*porn)\b/i,
+  /\b(suicide|self[-\s]?harm|kill myself)\b/i,
+  /\b(terrorism|terrorist|mass shooting|bomb making|murder instructions)\b/i,
+];
 
 type ChatMessage = {
   role: 'user' | 'assistant';
@@ -312,8 +319,13 @@ export class AiConversationService {
 
   private normalizeScenario(value?: string) {
     const cleaned = value?.trim();
-    if (!cleaned) return 'Daily life conversation practice';
-    return cleaned.slice(0, 240);
+    const scenario = (cleaned || 'Daily life conversation practice').slice(0, 240);
+    if (this.containsBlockedScenarioTopic(scenario)) {
+      throw new BadRequestException(
+        'This topic is not allowed for conversation practice. Please choose a safe, appropriate topic.',
+      );
+    }
+    return scenario;
   }
 
   private normalizeLanguageCode(value: string | undefined, fallback: string) {
@@ -338,6 +350,10 @@ export class AiConversationService {
       if (normalized.length >= 30) break;
     }
     return normalized;
+  }
+
+  private containsBlockedScenarioTopic(scenario: string) {
+    return BLOCKED_SCENARIO_PATTERNS.some((pattern) => pattern.test(scenario));
   }
 
   private async requestAssistantReply(input: {
@@ -370,6 +386,7 @@ export class AiConversationService {
       'If the learner asks anything unrelated to the scenario, do not answer that request.',
       'For off-topic requests, reply with a brief redirect back to the scenario and ask one scenario-related follow-up question.',
       'Never provide unrelated facts, advice, coding help, or general Q&A outside the scenario.',
+      'Never engage with harmful, sexual, or otherwise inappropriate requests; briefly refuse and redirect back to the scenario.',
       input.deckWords.length
         ? `Use the learner's active deck vocabulary naturally when relevant. Priority words: ${input.deckWords.join(', ')}.`
         : '',

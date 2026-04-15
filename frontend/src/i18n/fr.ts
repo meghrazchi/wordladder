@@ -42,6 +42,15 @@ export const fr = {
   conversationLoading: 'Chargement de la conversation...',
   conversationTokens: 'Jetons IA',
   conversationTokenCostHint: 'Chaque réponse IA coûte 2 jetons',
+  conversationHintDeckBased:
+    'Les conversations utilisent la langue et le vocabulaire de votre deck actif.',
+  conversationHintDeckLanguageLabel: 'Langue du deck',
+  conversationHintDeckWordsLabel: 'Mots du deck',
+  conversationHintDeckWordsPreview: 'Exemples de mots',
+  conversationHintNoDeckWords:
+    'Aucun mot actif du deck pour le moment. Lancez d’abord l’étude pour charger le contexte du deck.',
+  conversationHintTopicLock:
+    'L’IA suit la conversation selon le sujet sélectionné.',
   quizTitle: 'Quiz',
   quizMode: 'Mode de quiz',
   quizLength: 'Durée du quiz',

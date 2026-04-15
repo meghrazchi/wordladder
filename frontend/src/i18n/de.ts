@@ -42,6 +42,15 @@ export const de = {
   conversationLoading: 'Konversation wird geladen...',
   conversationTokens: 'KI-Token',
   conversationTokenCostHint: 'Jede KI-Antwort kostet 2 Token',
+  conversationHintDeckBased:
+    'Konversationen nutzen deine aktuelle Deck-Sprache und Deck-Vokabeln.',
+  conversationHintDeckLanguageLabel: 'Deck-Sprache',
+  conversationHintDeckWordsLabel: 'Deck-Wörter',
+  conversationHintDeckWordsPreview: 'Beispielwörter',
+  conversationHintNoDeckWords:
+    'Noch keine aktiven Deck-Wörter gefunden. Starte zuerst Lernen, um den Deck-Kontext zu laden.',
+  conversationHintTopicLock:
+    'Die KI folgt der Konversation auf Basis des gewählten Themas.',
   quizTitle: 'Quiz',
   quizMode: 'Quizmodus',
   quizLength: 'Quizlänge',
