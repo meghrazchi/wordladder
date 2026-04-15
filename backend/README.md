@@ -24,7 +24,7 @@ API runs on `http://localhost:4000` by default.
 - `JWT_REFRESH_SECRET`
 - `APP_ORIGIN`
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`
-- `OPENAI_API_KEY` (required for AI Conversation)
+- `OPENAI_API_KEY` (required for AI Conversation and AI Writing Reviewer)
 - `OPENAI_MODEL` (optional, default `gpt-5.2`)
 - `OPENAI_API_URL` (optional override, chat-completions endpoint)
 
@@ -37,6 +37,15 @@ API runs on `http://localhost:4000` by default.
   - `POST /api/ai-conversation/sessions/:sessionId/close`
 - Auth rule: authenticated users only.
 - Token rule: each assistant reply costs 2 AI tokens from rewards wallet.
+
+## AI Writing Reviewer
+- Endpoints:
+  - `POST /api/ai-writing-review/review`
+  - `GET /api/ai-writing-review/history`
+  - `GET /api/ai-writing-review/:reviewId`
+- Auth rule: authenticated users only.
+- Token rule: each writing review costs 3 AI tokens.
+- Reward rule: each completed writing review grants activity points.
 
 ## Useful Commands
 ```bash

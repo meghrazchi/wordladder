@@ -195,4 +195,24 @@ export class AdminController {
     const skip = (Number(page) - 1) * take;
     return this.admin.listQuizResults(skip, take, query, level, mode);
   }
+
+  @Get('writing-reviews/stats')
+  writingReviewStats(
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.admin.writingReviewStats(from, to);
+  }
+
+  @Get('writing-reviews/results')
+  writingReviewResults(
+    @Query('page') page = 1,
+    @Query('limit') limit = 20,
+    @Query('q') query?: string,
+    @Query('lang') lang?: string,
+  ) {
+    const take = Math.min(Number(limit) || 20, 100);
+    const skip = (Number(page) - 1) * take;
+    return this.admin.listWritingReviewResults(skip, take, query, lang);
+  }
 }

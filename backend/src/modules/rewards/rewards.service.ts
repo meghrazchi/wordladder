@@ -18,6 +18,7 @@ export const REVIEW_PASS_POINTS = 2;
 export const REVIEW_RETRY_POINTS = 1;
 export const QUIZ_COMPLETION_BASE_POINTS = 5;
 export const QUIZ_CORRECT_ANSWER_POINTS = 1;
+export const WRITING_REVIEW_BASE_POINTS = 3;
 export const POINTS_PER_BONUS_CYCLE = 100;
 export const BONUS_TOKENS_PER_CYCLE = 5;
 
@@ -177,6 +178,37 @@ export class RewardsService {
         questionCount,
       },
     });
+  }
+
+  async recordWritingReviewActivity(userId: string, score: number, issueCount: number) {
+    const boundedScore = Math.max(0, Math.min(100, Math.round(score)));
+    const safeIssueCount = Math.max(0, Math.round(issueCount));
+
+    const qualityBonus =
+      boundedScore >= 90 ? 4 : boundedScore >= 75 ? 3 : boundedScore >= 60 ? 2 : 1;
+    const cleanBonus = safeIssueCount === 0 ? 2 : 0;
+    const pointsAwarded = WRITING_REVIEW_BASE_POINTS + qualityBonus + cleanBonus;
+
+    const wallet = await this.applyPoints(
+      userId,
+      pointsAwarded,
+      RewardTransactionSource.WRITING_REVIEW,
+      {
+        note: `Writing review completed: score ${boundedScore}/100`,
+        metadata: {
+          score: boundedScore,
+          issueCount: safeIssueCount,
+          basePoints: WRITING_REVIEW_BASE_POINTS,
+          qualityBonus,
+          cleanBonus,
+        },
+      },
+    );
+
+    return {
+      wallet,
+      pointsAwarded,
+    };
   }
 
   async getWalletByUserId(userId: string): Promise<WalletView> {

@@ -1261,6 +1261,174 @@ export class AdminService {
     };
   }
 
+  async writingReviewStats(from?: string, to?: string) {
+    const now = new Date();
+    const fromDate = from ? new Date(from) : new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const toDate = to ? new Date(to) : now;
+    const last24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const last7d = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+    const [
+      totalReviews,
+      reviews24h,
+      reviews7d,
+      avgMetrics,
+      byDetectedLanguage,
+      groupedUsers,
+    ] = await Promise.all([
+      this.prisma.aiWritingReview.count({
+        where: { createdAt: { gte: fromDate, lte: toDate } },
+      }),
+      this.prisma.aiWritingReview.count({
+        where: { createdAt: { gte: last24h } },
+      }),
+      this.prisma.aiWritingReview.count({
+        where: { createdAt: { gte: last7d } },
+      }),
+      this.prisma.aiWritingReview.aggregate({
+        where: { createdAt: { gte: fromDate, lte: toDate } },
+        _avg: {
+          score: true,
+          issueCount: true,
+          pointsAwarded: true,
+          tokenCost: true,
+        },
+        _sum: {
+          tokenCost: true,
+          pointsAwarded: true,
+        },
+      }),
+      this.prisma.aiWritingReview.groupBy({
+        by: ['detectedLanguageCode'],
+        where: { createdAt: { gte: fromDate, lte: toDate } },
+        _count: { _all: true },
+      }),
+      this.prisma.aiWritingReview.groupBy({
+        by: ['userId'],
+        where: { createdAt: { gte: fromDate, lte: toDate } },
+        _count: { _all: true },
+        _avg: {
+          score: true,
+          issueCount: true,
+        },
+        orderBy: {
+          _count: {
+            userId: 'desc',
+          },
+        },
+        take: 20,
+      }),
+    ]);
+
+    const userIds = groupedUsers.map((entry) => entry.userId);
+    const users = userIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: userIds } },
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+          },
+        })
+      : [];
+    const usersById = new Map(users.map((user) => [user.id, user]));
+    const topUsers = groupedUsers.map((entry) => {
+      const user = usersById.get(entry.userId);
+      return {
+        userId: entry.userId,
+        email: user?.email ?? 'unknown',
+        firstName: user?.firstName ?? null,
+        lastName: user?.lastName ?? null,
+        reviews: entry._count._all,
+        avgScore: entry._avg.score ?? null,
+        avgIssueCount: entry._avg.issueCount ?? null,
+      };
+    });
+
+    return {
+      overview: {
+        totalReviews,
+        reviews24h,
+        reviews7d,
+        averageScore: avgMetrics._avg.score ?? null,
+        averageIssueCount: avgMetrics._avg.issueCount ?? null,
+        averagePointsAwarded: avgMetrics._avg.pointsAwarded ?? null,
+        averageTokenCost: avgMetrics._avg.tokenCost ?? null,
+        totalTokenCost: avgMetrics._sum.tokenCost ?? 0,
+        totalPointsAwarded: avgMetrics._sum.pointsAwarded ?? 0,
+      },
+      byDetectedLanguage: byDetectedLanguage.map((entry) => ({
+        languageCode: entry.detectedLanguageCode ?? 'unknown',
+        count: entry._count._all,
+      })),
+      topUsers,
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  async listWritingReviewResults(
+    skip = 0,
+    take = 20,
+    query?: string,
+    detectedLanguageCode?: string,
+  ) {
+    const where: any = {};
+    if (detectedLanguageCode?.trim()) {
+      where.detectedLanguageCode = detectedLanguageCode.trim().toLowerCase();
+    }
+    if (query?.trim()) {
+      const q = query.trim();
+      where.user = {
+        OR: [
+          { email: { contains: q, mode: 'insensitive' } },
+          { firstName: { contains: q, mode: 'insensitive' } },
+          { lastName: { contains: q, mode: 'insensitive' } },
+        ],
+      };
+    }
+
+    const [total, items] = await Promise.all([
+      this.prisma.aiWritingReview.count({ where }),
+      this.prisma.aiWritingReview.findMany({
+        where,
+        skip,
+        take,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          user: {
+            select: {
+              id: true,
+              email: true,
+              firstName: true,
+              lastName: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    return {
+      total,
+      items: items.map((item) => ({
+        id: item.id,
+        userId: item.userId,
+        userEmail: item.user.email,
+        firstName: item.user.firstName,
+        lastName: item.user.lastName,
+        uiLanguageCode: item.uiLanguageCode,
+        detectedLanguageCode: item.detectedLanguageCode,
+        score: item.score,
+        issueCount: item.issueCount,
+        pointsAwarded: item.pointsAwarded,
+        tokenCost: item.tokenCost,
+        sourcePreview: item.sourceText.slice(0, 200),
+        feedbackSummary: item.feedbackSummary,
+        createdAt: item.createdAt,
+      })),
+    };
+  }
+
   private parseModerationStatus(status: string): VocabularyModerationStatus {
     if (!Object.values(VocabularyModerationStatus).includes(status as VocabularyModerationStatus)) {
       throw new BadRequestException('Invalid moderation status');

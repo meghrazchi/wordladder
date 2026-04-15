@@ -90,6 +90,7 @@ enum RewardTransactionSource {
   REVIEW_RETRY
   QUIZ_COMPLETED
   ACTIVITY_MILESTONE
+  WRITING_REVIEW
   ADMIN_GRANT
   AI_FEATURE
 }
@@ -131,6 +132,7 @@ model User {
   rewardWallet   UserRewardWallet?
   rewardTransactions UserRewardTransaction[]
   aiConversationSessions AiConversationSession[]
+  aiWritingReviews AiWritingReview[]
 
   @@index([role])
   @@index([status])
@@ -465,4 +467,29 @@ model AiConversationMessage {
   session AiConversationSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([sessionId, createdAt])
+}
+
+model AiWritingReview {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId               String   @db.Uuid
+  uiLanguageCode       String   @default("en")
+  detectedLanguageCode String?
+  sourceText           String   @db.Text
+  correctedText        String?  @db.Text
+  feedbackSummary      String?  @db.Text
+  score                Int?
+  issueCount           Int      @default(0)
+  pointsAwarded        Int      @default(0)
+  tokenCost            Int      @default(0)
+  model                String?
+  requestMeta          Json?
+  issuesJson           Json?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([uiLanguageCode, createdAt])
+  @@index([detectedLanguageCode, createdAt])
 }

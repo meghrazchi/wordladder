@@ -24,6 +24,11 @@ Default dev URL: `http://localhost:5173`
   - session history
   - chat messages
   - session close state
+- AI Writing Reviewer section:
+  - text input and submit
+  - inline correction hints with replacement tooltips
+  - corrected text output
+  - score, detected language, points, and review history
 
 ## Build and Test
 ```bash

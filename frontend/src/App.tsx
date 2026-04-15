@@ -8,6 +8,7 @@ import MenuIcon from '@mui/icons-material/Menu'
 import LogoutIcon from '@mui/icons-material/Logout'
 import PersonIcon from '@mui/icons-material/Person'
 import ForumIcon from '@mui/icons-material/Forum'
+import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh'
 import ReplayIcon from '@mui/icons-material/Replay'
 import ScheduleIcon from '@mui/icons-material/Schedule'
 import QuizIcon from '@mui/icons-material/Quiz'
@@ -88,6 +89,7 @@ import { useAppStore } from './state/useAppStore'
 import { LANG_OPTIONS, getDirection, sortLanguageOptions, t } from './i18n'
 import QuizPage from './features/quiz/QuizPage'
 import ConversationPage from './features/conversation/ConversationPage'
+import WritingReviewPage from './features/writing/WritingReviewPage'
 
 const SPEECH_LANG_MAP: Record<string, string> = {
   ar: 'ar-SA',
@@ -125,12 +127,13 @@ type DecodedAccessToken = {
   name?: string | null
 }
 
-type AppPage = 'study' | 'quiz' | 'conversation' | 'settings' | 'profile'
+type AppPage = 'study' | 'quiz' | 'conversation' | 'writing' | 'settings' | 'profile'
 
 const APP_PAGE_TO_PATH: Record<AppPage, string> = {
   study: '/study',
   quiz: '/quiz',
   conversation: '/conversation',
+  writing: '/writing',
   settings: '/settings',
   profile: '/profile',
 }
@@ -138,6 +141,7 @@ const APP_PAGE_TO_PATH: Record<AppPage, string> = {
 function getAppPageFromPath(pathname: string): AppPage {
   if (pathname.startsWith('/quiz')) return 'quiz'
   if (pathname.startsWith('/conversation')) return 'conversation'
+  if (pathname.startsWith('/writing')) return 'writing'
   if (pathname.startsWith('/settings')) return 'settings'
   if (pathname.startsWith('/profile')) return 'profile'
   return 'study'
@@ -1244,6 +1248,14 @@ function App() {
                     </Button>
                     <Button
                       size="small"
+                      variant={activePage === 'writing' ? 'contained' : 'outlined'}
+                      onClick={() => navigatePage('writing')}
+                      startIcon={<AutoFixHighIcon fontSize="small" />}
+                    >
+                      {tt('menuWritingReview')}
+                    </Button>
+                    <Button
+                      size="small"
                       variant={activePage === 'profile' ? 'contained' : 'outlined'}
                       onClick={() => navigatePage('profile')}
                       startIcon={<PersonIcon fontSize="small" />}
@@ -1467,6 +1479,12 @@ function App() {
           </ListItemIcon>
           <ListItemText>{tt('menuConversation')}</ListItemText>
         </MenuItem>
+        <MenuItem onClick={() => navigatePage('writing')}>
+          <ListItemIcon>
+            <AutoFixHighIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>{tt('menuWritingReview')}</ListItemText>
+        </MenuItem>
         <MenuItem onClick={() => navigatePage('profile')}>
           <ListItemIcon>
             <PersonIcon fontSize="small" />
@@ -1595,6 +1613,44 @@ function App() {
             </Grid>
           )}
 
+          {activePage === 'writing' && (
+            <Grid item xs={12}>
+              {studyData?.isGuest ? (
+                <Card>
+                  <CardContent className="space-y-3">
+                    <Typography variant="h5" className="font-bold tracking-tight">
+                      {tt('writingReviewTitle')}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {tt('writingReviewSignInBody')}
+                    </Typography>
+                    <Button
+                      variant="contained"
+                      color="primary"
+                      startIcon={<LoginIcon />}
+                      onClick={openLoginModal}
+                    >
+                      {tt('loginRegister')}
+                    </Button>
+                  </CardContent>
+                </Card>
+              ) : (
+                <WritingReviewPage
+                  userId={userId!}
+                  uiLang={language}
+                  aiTokens={stats?.aiTokens}
+                  onReviewUsed={() => {
+                    if (!userId || userId.startsWith('g-')) return
+                    void getStats(userId, userTimezone)
+                      .then(setStats)
+                      .catch(() => undefined)
+                  }}
+                  tt={tt}
+                />
+              )}
+            </Grid>
+          )}
+
           {activePage === 'study' && (
             <Grid item xs={12} md={7}>
             <Card
@@ -1673,7 +1729,7 @@ function App() {
             </Grid>
           )}
 
-          {activePage !== 'quiz' && activePage !== 'conversation' && (
+          {activePage !== 'quiz' && activePage !== 'conversation' && activePage !== 'writing' && (
             <Grid item xs={12} md={activePage === 'study' ? 5 : 8}>
             <Stack gap={2}>
               {activePage === 'profile' &&

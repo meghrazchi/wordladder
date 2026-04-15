@@ -95,6 +95,9 @@ Hooks live in `frontend/.husky`; lint-staged runs on frontend/back end. If hooks
 - `GET /api/ai-conversation/sessions`
 - `GET /api/ai-conversation/sessions/:sessionId`
 - `POST /api/ai-conversation/sessions/:sessionId/close`
+- `POST /api/ai-writing-review/review`
+- `GET /api/ai-writing-review/history`
+- `GET /api/ai-writing-review/:reviewId`
 
 ## AI Conversation Practice
 - Available for authenticated users only (not guest IDs).
@@ -103,6 +106,14 @@ Hooks live in `frontend/.husky`; lint-staged runs on frontend/back end. If hooks
 - Model selection:
   - Default: `OPENAI_MODEL=gpt-5.2`
   - Compatibility fallback is handled in backend when needed.
+
+## AI Writing Reviewer
+- Available for authenticated users only (not guest IDs).
+- Detects writing language from submitted text.
+- Returns corrected text plus inline issue hints (start/end offsets, replacement, explanation).
+- Explanations are generated in the selected UI language (`lang` input).
+- Uses AI wallet tokens; each review costs 3 tokens and awards activity points.
+- Every review is logged in `AiWritingReview` for later history/audit.
 
 ## Vocabulary import
 One-off: `docker compose run --rm -e DATABASE_URL=... backend sh -c "npm run db:import:vocab"` (uses `scripts/import-vocab-sql.ts`).
