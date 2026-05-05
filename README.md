@@ -2,6 +2,11 @@
 
 Full-stack app with Vite + React (frontend) and NestJS + Fastify + Prisma (backend) on Postgres. Includes PWA support, testing, linting, git hooks, Docker Compose, and GitLab CI/CD for build/test/deploy.
 
+## Study Page
+![Study Page with the active card, review actions, semantic search, milestones, and learner stats](docs/screenshots/study-page.png)
+
+This is the Study Page. It presents one active card at a time with lemma details, pronunciation, notes, and an example sentence, then offers three review outcomes: `Retry later`, `Easy pass (don't repeat)`, and `Pass & schedule review`. The right panel includes semantic search, review queue status, milestones, and quick usage guidance, and the lower stat cards summarize current learning progress (queue, streak, weekly goal, reviews, activity points, and AI tokens). Offline-ready and API heartbeat indicators are shown in-page.
+
 ## Requirements
 - Node.js 24.13.0+
 - npm
