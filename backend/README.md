@@ -1,6 +1,6 @@
 # Backend (NestJS + Fastify + Prisma)
 
-Backend API for Wort Ladder.
+Backend API for Word Ladder.
 
 ## Requirements
 - Node.js 24.13.0+

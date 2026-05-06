@@ -1,4 +1,4 @@
-# Wort Ladder Stack
+# Word Ladder Stack
 
 Full-stack app with Vite + React (frontend) and NestJS + Fastify + Prisma (backend) on Postgres. Includes PWA support, testing, linting, git hooks, Docker Compose, and GitLab CI/CD for build/test/deploy.
 
@@ -27,7 +27,7 @@ SMTP_HOST=...
 SMTP_PORT=587
 SMTP_USER=...
 SMTP_PASS=...
-MAIL_FROM="Wort Ladder <no-reply@wort-ladder.meghrazchi.com>"
+MAIL_FROM="Word Ladder <no-reply@wort-ladder.meghrazchi.com>"
 APP_ORIGIN=http://localhost:5173
 OPENAI_API_KEY=...
 OPENAI_MODEL=gpt-5.2

@@ -1,6 +1,6 @@
 # Frontend (React + Vite + MUI)
 
-Frontend web app for Wort Ladder study, quiz, and AI conversation flows.
+Frontend web app for Word Ladder study, quiz, and AI conversation flows.
 
 ## Setup
 ```bash
